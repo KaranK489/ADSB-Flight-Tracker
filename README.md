@@ -48,3 +48,11 @@ Ultimately, this system is intended to serve as a **testbed for real-time air tr
 Hi! I’m Sanath Nair, a Mathematics and Computer Science student at the University of Illinois Urbana–Champaign, graduating in May 2026. I’m passionate about building high-performance backend and distributed systems, as well as AI applications and infrastructure that improve productivity and reliability at scale. At ModAI (YC F25), I designed and deployed cloud-native automation pipelines using AWS services like Lambda, S3, and Textract, integrating them with enterprise systems to streamline workflows. At Adyen, I engineered observability and feature management tooling across large monorepos, leveraging Prometheus, Grafana, and Elasticsearch to enhance performance and monitoring. In research, I developed automated trading data collection systems and privacy-preserving LLM pipelines for structured data extraction. I’m open to full-time software engineering roles starting in Summer 2026.
 
 sanathnair09@gmail.com | [LinkedIn](https://linkedin.com/in/sanathnair09) | [Github](https://github.com/sanathnair09)
+
+## Karan Kashyap
+
+![Karan Kashyap Profile Picture](images/karan.png)
+
+Hi! My name is Karan Kashyap, and I’m a Computer Science student at the University of Illinois Urbana-Champaign, expecting to graduate in May 2026. I’m passionate about software engineering, particularly where it intersects with automotive technology and real-world innovation. I enjoy working on both front-end and back-end development, and I’ve gained hands-on experience through coursework, personal projects, and my recent internships. I’m always looking to collaborate on impactful projects and explore new technologies that challenge me to grow as a developer.
+
+karan.kashyap.4899@gmail.com | [LinkedIn](https://www.linkedin.com/in/kashyap-karan/) | [Github](https://github.com/KaranK489)
