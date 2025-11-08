@@ -69,6 +69,6 @@ devrp3@illinois.edu | [LinkedIn](https://www.linkedin.com/in/devpatel88/) | [Git
 
 ![Vraj Patel Profile Picture](images/Vraj_Patel_professional_headshot.png)
 
-Howdy! My name is Vraj Patel, and I’m a Computer Science major at the University of Illinois Urbana-Champaign, expecting to graduate in May 2026. Through my past internships/experiences, I have worked on full-stack/mobile app development, distributed systems, and applied AI. I am a dedicated student, passionate about creating impactful solutions, and am actively seeking full time roles in software engineering/technology roles with start dates after May 2026!!
+Howdy!! My name is Vraj Patel, and I’m a Computer Science major at the University of Illinois Urbana-Champaign, expecting to graduate in May 2026. Through my past internships/experiences, I have worked on full-stack/mobile app development, distributed systems, and applied AI. I am a dedicated student, passionate about creating impactful solutions, and am actively seeking full time roles in software engineering/technology roles with start dates after May 2026!!
 
 vrajp2@illinois.edu | [LinkedIn](https://www.linkedin.com/in/vraj-patel6/) | [Github](https://github.com/Vraj789) | [Gitlab](https://gitlab.engr.illinois.edu/vrajp2)
