@@ -56,3 +56,11 @@ sanathnair09@gmail.com | [LinkedIn](https://linkedin.com/in/sanathnair09) | [Git
 Hi! My name is Karan Kashyap, and I’m a Computer Science student at the University of Illinois Urbana-Champaign, expecting to graduate in May 2026. I’m passionate about software engineering, particularly where it intersects with automotive technology and real-world innovation. I enjoy working on both front-end and back-end development, and I’ve gained hands-on experience through coursework, personal projects, and my past software engineering internships. I’m always looking to collaborate on impactful projects and explore new technologies that challenge me to grow as a developer. I am currently open to potential full-time and internship roles in software engineering starting in Summer 2026.
 
 karan10@illinois.edu | [LinkedIn](https://www.linkedin.com/in/kashyap-karan/) | [Github](https://github.com/KaranK489) | [Gitlab](https://gitlab.engr.illinois.edu/karan10)
+
+## Dev Patel
+
+![Dev Patel Profile Picture](images/dev.jpeg)
+
+👋 Hey! My name is Dev Patel, and I’m a Computer Science major at the UIUC, graduating in May 2026. I’m passionate about machine learning and am currently learning more about adversarial neural networks. I have recently been focused on back-end development, and I’ve gained hands-on experience through projects, internships, and other involvements. I’m open to working on any new projects that align with my past experience, so reach out if there is a fit! Also, I am currently open to any full-time roles in software engineering or ML starting in the Summer of 2026.
+
+devrp3@illinois.edu | [LinkedIn](https://www.linkedin.com/in/devpatel88/) | [Github](https://github.com/Patle1234) | [Gitlab](https://gitlab.engr.illinois.edu/devrp3)
