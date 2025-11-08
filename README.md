@@ -53,6 +53,6 @@ sanathnair09@gmail.com | [LinkedIn](https://linkedin.com/in/sanathnair09) | [Git
 
 ![Karan Kashyap Profile Picture](images/karan.png)
 
-Hi! My name is Karan Kashyap, and I’m a Computer Science student at the University of Illinois Urbana-Champaign, expecting to graduate in May 2026. I’m passionate about software engineering, particularly where it intersects with automotive technology and real-world innovation. I enjoy working on both front-end and back-end development, and I’ve gained hands-on experience through coursework, personal projects, and my recent internships. I’m always looking to collaborate on impactful projects and explore new technologies that challenge me to grow as a developer.
+Hi! My name is Karan Kashyap, and I’m a Computer Science student at the University of Illinois Urbana-Champaign, expecting to graduate in May 2026. I’m passionate about software engineering, particularly where it intersects with automotive technology and real-world innovation. I enjoy working on both front-end and back-end development, and I’ve gained hands-on experience through coursework, personal projects, and my past software engineering internships. I’m always looking to collaborate on impactful projects and explore new technologies that challenge me to grow as a developer. I am currently open to potential full-time and internship roles in software engineering starting in Summer 2026.
 
-karan.kashyap.4899@gmail.com | [LinkedIn](https://www.linkedin.com/in/kashyap-karan/) | [Github](https://github.com/KaranK489)
+karan10@illinois.edu | [LinkedIn](https://www.linkedin.com/in/kashyap-karan/) | [Github](https://github.com/KaranK489) | [Gitlab](https://gitlab.engr.illinois.edu/karan10)
