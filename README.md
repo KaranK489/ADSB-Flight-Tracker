@@ -64,3 +64,11 @@ karan10@illinois.edu | [LinkedIn](https://www.linkedin.com/in/kashyap-karan/) | 
 👋 Hey! My name is Dev Patel, and I’m a Computer Science major at the UIUC, graduating in May 2026. I’m passionate about machine learning and am currently learning more about adversarial neural networks. I have recently been focused on back-end development, and I’ve gained hands-on experience through projects, internships, and other involvements. I’m open to working on any new projects that align with my past experience, so reach out if there is a fit! Also, I am currently open to any full-time roles in software engineering or ML starting in the Summer of 2026.
 
 devrp3@illinois.edu | [LinkedIn](https://www.linkedin.com/in/devpatel88/) | [Github](https://github.com/Patle1234) | [Gitlab](https://gitlab.engr.illinois.edu/devrp3)
+
+## Vraj Patel
+
+![Vraj Patel Profile Picture](images/Vraj_Patel_professional_headshot.png)
+
+Howdy! My name is Vraj Patel, and I’m a Computer Science major at the University of Illinois Urbana-Champaign, expecting to graduate in May 2026. Through my past internships/experiences, I have worked on full-stack/mobile app development, distributed systems, and applied AI. I am a dedicated student, passionate about creating impactful solutions, and am actively seeking full time roles in software engineering/technology roles with start dates after May 2026!!
+
+vrajp2@illinois.edu | [LinkedIn](https://www.linkedin.com/in/vraj-patel6/) | [Github](https://github.com/Vraj789) | [Gitlab](https://gitlab.engr.illinois.edu/vrajp2)
