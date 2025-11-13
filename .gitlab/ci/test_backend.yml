@@ -4,6 +4,8 @@ stages:
 test_backend:
   stage: test
   image: python:3.11-slim
+  tags:
+  - $GITLAB_USER_LOGIN
   rules:
     # Run only on merge requests
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
