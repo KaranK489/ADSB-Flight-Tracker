@@ -1,0 +1,219 @@
+.playback-controls {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 600px;
+  background: rgba(20, 20, 30, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 20px;
+  color: #fff;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  z-index: 200;
+}
+
+.playback-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.session-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.replay-badge {
+  background: rgba(0, 120, 255, 0.2);
+  color: #0078ff;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.session-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.btn-exit {
+  background: rgba(255, 0, 0, 0.15);
+  color: #ff4444;
+  border: 1px solid rgba(255, 0, 0, 0.3);
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-exit:hover {
+  background: rgba(255, 0, 0, 0.25);
+  transform: translateY(-1px);
+}
+
+.playback-timeline {
+  margin-bottom: 15px;
+}
+
+.timeline-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.current-time {
+  color: #0078ff;
+  font-weight: 600;
+}
+
+.snapshot-info {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 11px;
+}
+
+.total-time {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.timeline-slider-container {
+  position: relative;
+}
+
+.timeline-slider {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  outline: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.timeline-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0078ff;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 120, 255, 0.5);
+  transition: transform 0.2s;
+}
+
+.timeline-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+.timeline-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0078ff;
+  cursor: pointer;
+  border: none;
+  box-shadow: 0 2px 8px rgba(0, 120, 255, 0.5);
+}
+
+.playback-buttons {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-control {
+  width: 48px;
+  height: 48px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  font-size: 20px;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-control:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: #0078ff;
+  transform: translateY(-2px);
+}
+
+.btn-control:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.btn-play-pause {
+  width: 56px;
+  height: 56px;
+  background: #0078ff;
+  border-color: #0078ff;
+  font-size: 24px;
+}
+
+.btn-play-pause:hover:not(:disabled) {
+  background: #0066dd;
+  border-color: #0066dd;
+  box-shadow: 0 4px 16px rgba(0, 120, 255, 0.4);
+}
+
+.btn-speed {
+  padding: 8px 16px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 20px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-left: 8px;
+}
+
+.btn-speed:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: #00c896;
+  color: #00c896;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 768px) {
+  .playback-controls {
+    width: calc(100% - 40px);
+    left: 20px;
+    transform: none;
+  }
+
+  .playback-buttons {
+    gap: 8px;
+  }
+
+  .btn-control {
+    width: 40px;
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .btn-play-pause {
+    width: 48px;
+    height: 48px;
+    font-size: 20px;
+  }
+}

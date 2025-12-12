@@ -3,6 +3,8 @@ import './App.css'
 import MapView from './components/MapView'
 import CollisionWarningsPanel from './components/CollisionWarningsPanel'
 import CollisionSettingsPanel from './components/CollisionSettingsPanel'
+import { RecordingPanel } from './components/RecordingPanel'
+import { PlaybackControls } from './components/PlaybackControls'
 import { Aircraft, AircraftType } from './types/aircraft'
 import { classifyAircraftType } from './utils/aircraftUtils'
 import { 
@@ -10,6 +12,8 @@ import {
   CollisionWarning, 
   CollisionSettings 
 } from './utils/collisionDetection'
+import { sessionRecorder, RecordedSession } from './utils/sessionRecorder'
+import { sessionPlayer } from './utils/sessionPlayer'
 
 // Mapbox token NEED TO ADD
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || 'pk.eyJ1IjoiZXhhbXBsZSIsImEiOiJjbGV4YW1wbGUifQ.example';
@@ -41,8 +45,17 @@ function App() {
     distanceSensitivity: 500,
     timeSensitivity: 120 
   });
+  const [isReplayMode, setIsReplayMode] = useState(false);
+
+  // Initialize IndexedDB on mount
+  useEffect(() => {
+    sessionRecorder.initDB().catch(console.error);
+  }, []);
 
   useEffect(() => {
+    // Skip fetching if in replay mode
+    if (isReplayMode) return;
+
     const fetchAircraftData = async () => {
       try {
         // TODO: Replace with actual backend API call
@@ -59,6 +72,12 @@ function App() {
         // Detect collisions
         const warnings = detectCollisions(demoAircraft, collisionSettings);
         setCollisionWarnings(warnings);
+
+        // Record snapshot if recording
+        const recordingStatus = sessionRecorder.getRecordingStatus();
+        if (recordingStatus.isRecording) {
+          sessionRecorder.recordSnapshot(demoAircraft, warnings);
+        }
       } catch (error) {
         console.error('Error fetching aircraft data:', error);
       }
@@ -69,7 +88,7 @@ function App() {
     const interval = setInterval(fetchAircraftData, 5000);
 
     return () => clearInterval(interval);
-  }, [collisionSettings]);
+  }, [collisionSettings, isReplayMode]);
 
   const updateFlightPaths = (aircraftData: Aircraft[]) => {
     setFlightPaths(prev => {
@@ -105,6 +124,32 @@ function App() {
 
   const handleAircraftSelect = useCallback((aircraft: Aircraft | null) => {
     setSelectedAircraft(aircraft);
+  }, []);
+
+  const handleLoadSession = useCallback((session: RecordedSession | null) => {
+    if (session) {
+      setIsReplayMode(true);
+      sessionPlayer.loadSession(session);
+      
+      // Set up playback callback
+      sessionPlayer.onSnapshot((replayAircraft, replayWarnings) => {
+        setAircraft(replayAircraft);
+        setCollisionWarnings(replayWarnings);
+        updateFlightPaths(replayAircraft);
+      });
+      
+      // Play first snapshot immediately
+      sessionPlayer.play();
+    }
+  }, []);
+
+  const handleExitReplay = useCallback(() => {
+    sessionPlayer.stop();
+    sessionPlayer.unload();
+    setIsReplayMode(false);
+    setAircraft([]);
+    setFlightPaths(new Map());
+    setCollisionWarnings([]);
   }, []);
 
   const filteredAircraft = aircraft.filter(ac => selectedTypes.has(ac.type));
@@ -147,6 +192,15 @@ function App() {
           showFlightPaths={showFlightPaths}
           onToggleFlightPaths={() => setShowFlightPaths(!showFlightPaths)}
         />
+
+        <RecordingPanel 
+          onLoadSession={handleLoadSession}
+          isReplayMode={isReplayMode}
+        />
+
+        {isReplayMode && (
+          <PlaybackControls onExit={handleExitReplay} />
+        )}
 
         {selectedAircraft && (
           <div className="aircraft-info-panel">
