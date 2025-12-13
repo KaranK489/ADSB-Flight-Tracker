@@ -29,6 +29,7 @@ interface MapViewProps {
   mapboxToken: string;
   onAircraftSelect?: (aircraft: Aircraft | null) => void;
   highlightedAircraft?: Set<string>;
+  selectedAircraftId?: string | null;
   onViewStateChange?: (
     center: { latitude: number; longitude: number },
     radius: number
@@ -53,16 +54,32 @@ export const MapView: React.FC<MapViewProps> = ({
   mapboxToken,
   onAircraftSelect,
   highlightedAircraft = new Set(),
+  selectedAircraftId: externalSelectedAircraftId,
   onViewStateChange,
 }) => {
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW_STATE);
-  const [selectedAircraft, setSelectedAircraft] = useState<string | null>(null);
+  const [internalSelectedAircraft, setInternalSelectedAircraft] = useState<
+    string | null
+  >(null);
   const [viewBounds, setViewBounds] = useState({
     north: 90,
     south: -90,
     east: 180,
     west: -180,
   });
+
+  // Use external selectedAircraftId if provided, otherwise use internal state
+  const selectedAircraft =
+    externalSelectedAircraftId !== undefined
+      ? externalSelectedAircraftId
+      : internalSelectedAircraft;
+
+  // Sync internal state when external selection changes
+  useEffect(() => {
+    if (externalSelectedAircraftId !== undefined) {
+      setInternalSelectedAircraft(externalSelectedAircraftId);
+    }
+  }, [externalSelectedAircraftId]);
 
   const updateViewBounds = useCallback((viewState: MapViewState) => {
     const { longitude, latitude, zoom } = viewState;
@@ -118,10 +135,10 @@ export const MapView: React.FC<MapViewProps> = ({
     (info: any) => {
       if (info.object) {
         const aircraft = info.object as Aircraft;
-        setSelectedAircraft(aircraft.icao24);
+        setInternalSelectedAircraft(aircraft.icao24);
         onAircraftSelect?.(aircraft);
       } else {
-        setSelectedAircraft(null);
+        setInternalSelectedAircraft(null);
         onAircraftSelect?.(null);
       }
     },
@@ -163,7 +180,8 @@ export const MapView: React.FC<MapViewProps> = ({
           visibleAircraft,
           showLabels,
           selectedAircraft,
-          highlightedAircraft
+          highlightedAircraft,
+          handleAircraftClick
         )
       );
     }

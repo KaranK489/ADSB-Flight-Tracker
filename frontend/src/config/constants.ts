@@ -64,7 +64,7 @@ export const AIRCRAFT_TYPE_DEFAULTS = [
 export const DISPLAY_CONFIG = {
   COORDINATE_DECIMAL_PLACES: 4,
   RADIUS_DECIMAL_PLACES: 1,
-  RADIUS_UNIT: "km" as const,
+  RADIUS_UNIT: "mi" as const,
 } as const;
 
 // Data Fetching Configuration

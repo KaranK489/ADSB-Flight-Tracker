@@ -194,14 +194,15 @@ export function createLabelLayer(
   aircraft: Aircraft[],
   visible: boolean = true,
   selectedAircraft: string | null = null,
-  highlightedAircraft: Set<string> = new Set()
+  highlightedAircraft: Set<string> = new Set(),
+  onClick?: (info: any) => void
 ) {
   const theme = defaultTheme;
 
   return new TextLayer({
     id: "label-layer",
     data: aircraft,
-    pickable: false,
+    pickable: true,
     visible,
 
     getPosition: (d: Aircraft) => [
@@ -241,6 +242,8 @@ export function createLabelLayer(
     fontWeight: theme.label.font.weight,
     outlineWidth: theme.label.outline.width,
     outlineColor: theme.label.outline.color,
+
+    onClick: onClick,
 
     updateTriggers: {
       getText: aircraft.map((a) => `${a.callsign}-${a.position.altitude}`),

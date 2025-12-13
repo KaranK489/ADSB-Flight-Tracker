@@ -463,7 +463,9 @@ function App() {
             <span className="map-info">
               Center: {formatCoordinate(mapCenter.latitude, true)},{" "}
               {formatCoordinate(mapCenter.longitude, false)} | Radius:{" "}
-              {mapRadius.toFixed(DISPLAY_CONFIG.RADIUS_DECIMAL_PLACES)}{" "}
+              {(mapRadius * 0.621371).toFixed(
+                DISPLAY_CONFIG.RADIUS_DECIMAL_PLACES
+              )}{" "}
               {DISPLAY_CONFIG.RADIUS_UNIT}
             </span>
           </div>
@@ -480,6 +482,7 @@ function App() {
           showFlightPaths={showFlightPaths}
           mapboxToken={MAPBOX_TOKEN}
           onAircraftSelect={handleAircraftSelect}
+          selectedAircraftId={selectedAircraft?.icao24 || null}
           onViewStateChange={handleMapViewStateChange}
         />
 
