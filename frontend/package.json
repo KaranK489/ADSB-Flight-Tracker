@@ -9,6 +9,7 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {
+    "@deck.gl/core": "^9.2.5",
     "@deck.gl/layers": "^9.2.5",
     "@deck.gl/react": "^9.2.5",
     "axios": "^1.6.0",
