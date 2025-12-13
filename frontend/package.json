@@ -9,12 +9,14 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "react-map-gl": "^7.1.7",
+    "@deck.gl/layers": "^9.2.5",
+    "@deck.gl/react": "^9.2.5",
+    "axios": "^1.6.0",
     "deck.gl": "^9.0.0",
     "mapbox-gl": "^3.0.0",
-    "axios": "^1.6.0"
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-map-gl": "^7.1.7"
   },
   "devDependencies": {
     "@types/react": "^18.2.43",
