@@ -1,3 +1,4 @@
+import { Map as MapIcon, AlertTriangle } from "lucide-react";
 import "./BackendErrorScreen.css";
 
 export type ErrorType = "backend" | "mapbox";
@@ -24,8 +25,8 @@ export function BackendErrorScreen({
   helpText,
 }: ErrorScreenProps) {
   const getIcon = () => {
-    if (errorType === "mapbox") return "🗺️";
-    return "⚠️";
+    if (errorType === "mapbox") return <MapIcon size={48} />;
+    return <AlertTriangle size={48} />;
   };
 
   const getDefaultHelpText = () => {
@@ -38,7 +39,16 @@ export function BackendErrorScreen({
   return (
     <div className="backend-error-screen">
       <div className="error-content">
-        <div className="error-icon">{getIcon()}</div>
+        <div
+          className="error-icon"
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            color: "currentColor",
+          }}
+        >
+          {getIcon()}
+        </div>
         <h1>{title}</h1>
         <p className="error-message">{message}</p>
         <div className="error-details">

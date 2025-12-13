@@ -1,6 +1,11 @@
-import React from 'react';
-import { CollisionWarning, getRiskColor, formatTimeToConflict } from '../utils/collisionDetection';
-import '../styles/CollisionWarnings.css';
+import React from "react";
+import { AlertTriangle, CheckCircle, ArrowLeftRight } from "lucide-react";
+import {
+  CollisionWarning,
+  getRiskColor,
+  formatTimeToConflict,
+} from "../utils/collisionDetection";
+import "../styles/CollisionWarnings.css";
 
 interface CollisionWarningsPanelProps {
   warnings: CollisionWarning[];
@@ -11,20 +16,22 @@ interface CollisionWarningsPanelProps {
 export const CollisionWarningsPanel: React.FC<CollisionWarningsPanelProps> = ({
   warnings,
   onSelectWarning,
-  selectedWarning
+  selectedWarning,
 }) => {
   const getSeverityLabel = (risk: number): string => {
-    if (risk >= 90) return 'CRITICAL';
-    if (risk >= 70) return 'HIGH';
-    if (risk >= 50) return 'MEDIUM';
-    if (risk >= 30) return 'LOW';
-    return 'MONITOR';
+    if (risk >= 90) return "CRITICAL";
+    if (risk >= 70) return "HIGH";
+    if (risk >= 50) return "MEDIUM";
+    if (risk >= 30) return "LOW";
+    return "MONITOR";
   };
 
   return (
     <div className="collision-warnings-panel">
       <div className="panel-header">
-        <div className="warning-icon">⚠️</div>
+        <div className="warning-icon">
+          <AlertTriangle size={24} />
+        </div>
         <div className="panel-title">
           <h2>{warnings.length} Potential Conflicts</h2>
         </div>
@@ -33,31 +40,37 @@ export const CollisionWarningsPanel: React.FC<CollisionWarningsPanelProps> = ({
       <div className="warnings-list">
         {warnings.length === 0 ? (
           <div className="no-warnings">
-            <div className="check-icon">✓</div>
+            <div className="check-icon">
+              <CheckCircle size={32} />
+            </div>
             <p>No conflicts detected</p>
             <p className="subtext">All aircraft are safely separated</p>
           </div>
         ) : (
           warnings.map((warning) => {
             const isSelected = selectedWarning === warning;
-            const callsign1 = warning.aircraft1.callsign.trim() || warning.aircraft1.icao24;
-            const callsign2 = warning.aircraft2.callsign.trim() || warning.aircraft2.icao24;
+            const callsign1 =
+              warning.aircraft1.callsign.trim() || warning.aircraft1.icao24;
+            const callsign2 =
+              warning.aircraft2.callsign.trim() || warning.aircraft2.icao24;
             const riskColor = getRiskColor(warning.riskPercentage);
 
             return (
               <div
                 key={`${warning.aircraft1.icao24}-${warning.aircraft2.icao24}`}
-                className={`warning-card ${isSelected ? 'selected' : ''}`}
+                className={`warning-card ${isSelected ? "selected" : ""}`}
                 onClick={() => onSelectWarning(isSelected ? null : warning)}
                 style={{ borderLeftColor: riskColor }}
               >
                 <div className="warning-header">
                   <div className="callsigns">
                     <span className="callsign">{callsign1}</span>
-                    <span className="vs-symbol">⇄</span>
+                    <span className="vs-symbol">
+                      <ArrowLeftRight size={16} />
+                    </span>
                     <span className="callsign">{callsign2}</span>
                   </div>
-                  <div 
+                  <div
                     className="risk-badge"
                     style={{ backgroundColor: riskColor }}
                   >
@@ -68,7 +81,7 @@ export const CollisionWarningsPanel: React.FC<CollisionWarningsPanelProps> = ({
                 <div className="warning-details">
                   <div className="detail-row">
                     <span className="detail-label">Risk:</span>
-                    <span 
+                    <span
                       className="detail-value severity"
                       style={{ color: riskColor }}
                     >

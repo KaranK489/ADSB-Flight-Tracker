@@ -1,4 +1,14 @@
 import React, { useState, useEffect } from "react";
+import {
+  Radio,
+  Square,
+  BarChart3,
+  Plane,
+  Clock,
+  Download,
+  Trash2,
+  X,
+} from "lucide-react";
 import { sessionRecorder, RecordedSession } from "../utils/sessionRecorder";
 import { sessionPlayer } from "../utils/sessionPlayer";
 import "../styles/RecordingPanel.css";
@@ -114,7 +124,7 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({
         <h3>Session Recording</h3>
         {onClose && (
           <button className="close-button" onClick={onClose} title="Close">
-            ✕
+            <X size={18} />
           </button>
         )}
       </div>
@@ -131,8 +141,20 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({
                 className="session-name-input"
                 maxLength={50}
               />
-              <button onClick={handleStartRecording} className="btn btn-record">
-                ⏺ Start Recording
+              <button
+                onClick={handleStartRecording}
+                className="btn btn-record"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Radio
+                  size={18}
+                  style={{ marginRight: "8px", flexShrink: 0 }}
+                />
+                Start Recording
               </button>
             </div>
           ) : (
@@ -142,8 +164,20 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({
                 <span>Recording...</span>
               </div>
               <div className="snapshot-count">{snapshotCount} snapshots</div>
-              <button onClick={handleStopRecording} className="btn btn-stop">
-                ⏹ Stop Recording
+              <button
+                onClick={handleStopRecording}
+                className="btn btn-stop"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Square
+                  size={18}
+                  style={{ marginRight: "8px", flexShrink: 0 }}
+                />
+                Stop Recording
               </button>
             </div>
           )}
@@ -181,9 +215,18 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({
                   <div className="session-info">
                     <div className="session-name">{session.name}</div>
                     <div className="session-meta">
-                      <span>🕒 {formatDuration(session.duration)}</span>
-                      <span>📊 {session.snapshotCount} snapshots</span>
-                      <span>✈️ {session.aircraftCount} aircraft</span>
+                      <span className="session-meta-item">
+                        <Clock size={14} style={{ flexShrink: 0 }} />
+                        {formatDuration(session.duration)}
+                      </span>
+                      <span className="session-meta-item">
+                        <BarChart3 size={14} style={{ flexShrink: 0 }} />
+                        {session.snapshotCount} snapshots
+                      </span>
+                      <span className="session-meta-item">
+                        <Plane size={14} style={{ flexShrink: 0 }} />
+                        {session.aircraftCount} aircraft
+                      </span>
                     </div>
                     <div className="session-date">
                       {new Date(session.startTime).toLocaleString()}
@@ -195,14 +238,14 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({
                       className="btn-icon"
                       title="Export"
                     >
-                      💾
+                      <Download size={18} />
                     </button>
                     <button
                       onClick={(e) => handleDeleteSession(session.id, e)}
                       className="btn-icon"
                       title="Delete"
                     >
-                      🗑️
+                      <Trash2 size={18} />
                     </button>
                   </div>
                 </div>

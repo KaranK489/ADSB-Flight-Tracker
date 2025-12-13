@@ -1,17 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { sessionPlayer, PlaybackState, PlaybackSpeed } from '../utils/sessionPlayer';
-import '../styles/PlaybackControls.css';
+import React, { useState, useEffect } from "react";
+import { Play, Pause, Square, SkipBack, SkipForward, X } from "lucide-react";
+import {
+  sessionPlayer,
+  PlaybackState,
+  PlaybackSpeed,
+} from "../utils/sessionPlayer";
+import "../styles/PlaybackControls.css";
 
 interface PlaybackControlsProps {
   onExit: () => void;
 }
 
-export const PlaybackControls: React.FC<PlaybackControlsProps> = ({ onExit }) => {
-  const [playbackState, setPlaybackState] = useState<PlaybackState>(sessionPlayer.getState());
+export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
+  onExit,
+}) => {
+  const [playbackState, setPlaybackState] = useState<PlaybackState>(
+    sessionPlayer.getState()
+  );
 
   useEffect(() => {
     sessionPlayer.onStateChange(setPlaybackState);
-    
+
     return () => {
       sessionPlayer.onStateChange(() => {});
     };
@@ -55,34 +64,56 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({ onExit }) =>
     const seconds = Math.floor(ms / 1000);
     const minutes = Math.floor(seconds / 60);
     const secs = seconds % 60;
-    return `${minutes}:${secs.toString().padStart(2, '0')}`;
+    return `${minutes}:${secs.toString().padStart(2, "0")}`;
   };
 
-  const progress = playbackState.totalSnapshots > 0
-    ? (playbackState.currentSnapshotIndex / (playbackState.totalSnapshots - 1)) * 100
-    : 0;
+  const progress =
+    playbackState.totalSnapshots > 0
+      ? (playbackState.currentSnapshotIndex /
+          (playbackState.totalSnapshots - 1)) *
+        100
+      : 0;
 
   return (
     <div className="playback-controls">
       <div className="playback-header">
         <div className="session-info">
-          <span className="replay-badge">▶️ REPLAY MODE</span>
-          <span className="session-title">{playbackState.session?.name || 'No Session'}</span>
+          <span
+            className="replay-badge"
+            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+          >
+            <Play size={14} />
+            REPLAY MODE
+          </span>
+          <span className="session-title">
+            {playbackState.session?.name || "No Session"}
+          </span>
         </div>
-        <button onClick={onExit} className="btn-exit" title="Exit Replay">
-          ✕ Exit Replay
+        <button
+          onClick={onExit}
+          className="btn-exit"
+          title="Exit Replay"
+          style={{ display: "flex", alignItems: "center", gap: "6px" }}
+        >
+          <X size={16} />
+          Exit Replay
         </button>
       </div>
 
       <div className="playback-timeline">
         <div className="timeline-info">
-          <span className="current-time">{formatTime(playbackState.currentTime)}</span>
-          <span className="snapshot-info">
-            Snapshot {playbackState.currentSnapshotIndex + 1} / {playbackState.totalSnapshots}
+          <span className="current-time">
+            {formatTime(playbackState.currentTime)}
           </span>
-          <span className="total-time">{formatTime(playbackState.totalDuration)}</span>
+          <span className="snapshot-info">
+            Snapshot {playbackState.currentSnapshotIndex + 1} /{" "}
+            {playbackState.totalSnapshots}
+          </span>
+          <span className="total-time">
+            {formatTime(playbackState.totalDuration)}
+          </span>
         </div>
-        
+
         <div className="timeline-slider-container">
           <input
             type="range"
@@ -92,7 +123,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({ onExit }) =>
             onChange={handleSeek}
             className="timeline-slider"
             style={{
-              background: `linear-gradient(to right, #0078ff ${progress}%, #333 ${progress}%)`
+              background: `linear-gradient(to right, #0078ff ${progress}%, #333 ${progress}%)`,
             }}
           />
         </div>
@@ -105,33 +136,46 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({ onExit }) =>
           title="Skip backward 10s"
           disabled={playbackState.currentSnapshotIndex === 0}
         >
-          ⏪
+          <SkipBack size={20} />
         </button>
 
         <button
           onClick={handlePlayPause}
           className="btn-control btn-play-pause"
-          title={playbackState.isPlaying && !playbackState.isPaused ? 'Pause' : 'Play'}
+          title={
+            playbackState.isPlaying && !playbackState.isPaused
+              ? "Pause"
+              : "Play"
+          }
         >
-          {playbackState.isPlaying && !playbackState.isPaused ? '⏸' : '▶️'}
+          {playbackState.isPlaying && !playbackState.isPaused ? (
+            <Pause size={20} />
+          ) : (
+            <Play size={20} />
+          )}
         </button>
 
         <button
           onClick={handleStop}
           className="btn-control"
           title="Stop"
-          disabled={!playbackState.isPlaying && playbackState.currentSnapshotIndex === 0}
+          disabled={
+            !playbackState.isPlaying && playbackState.currentSnapshotIndex === 0
+          }
         >
-          ⏹
+          <Square size={20} />
         </button>
 
         <button
           onClick={handleSkipForward}
           className="btn-control"
           title="Skip forward 10s"
-          disabled={playbackState.currentSnapshotIndex >= playbackState.totalSnapshots - 1}
+          disabled={
+            playbackState.currentSnapshotIndex >=
+            playbackState.totalSnapshots - 1
+          }
         >
-          ⏩
+          <SkipForward size={20} />
         </button>
 
         <button

@@ -1,5 +1,5 @@
-import { Aircraft, AircraftType } from '../types/aircraft';
-import { defaultTheme } from '../config/markerTheme';
+import { Aircraft, AircraftType } from "../types/aircraft";
+import { defaultTheme } from "../config/markerTheme";
 
 export function classifyAircraftType(category: number): AircraftType {
   // Category codes:
@@ -17,23 +17,23 @@ export function classifyAircraftType(category: number): AircraftType {
   if (category === 7 || category === 17) {
     return AircraftType.ROTARY_WING;
   }
-  
+
   if (category === 6 || category === 16) {
-    return AircraftType.MILITARY;//High performance
+    return AircraftType.MILITARY; //High performance
   }
-  
+
   if (category >= 3 && category <= 5) {
     return AircraftType.LARGE_JET;
   }
-  
+
   if (category === 2) {
     return AircraftType.SMALL_JET;
   }
-  
+
   if (category === 1) {
     return AircraftType.LIGHT_AIRCRAFT;
   }
-  
+
   return AircraftType.UNKNOWN;
 }
 
@@ -61,31 +61,19 @@ export function getAircraftSize(type: AircraftType): number {
   }
 }
 
-
-export function getAircraftIcon(type: AircraftType): string {
-  switch (type) {
-    case AircraftType.LARGE_JET:
-      return '✈️';
-    case AircraftType.SMALL_JET:
-      return '🛩️';
-    case AircraftType.LIGHT_AIRCRAFT:
-      return '🛩';
-    case AircraftType.ROTARY_WING:
-      return '🚁';
-    case AircraftType.MILITARY:
-      return '✈';
-    default:
-      return '▲';
-  }
+// Note: This function is not currently used in the codebase.
+// If needed in the future, consider returning icon component names or using a different approach.
+export function getAircraftIcon(_type: AircraftType): string {
+  // Return empty string since we're using Lucide icons in components instead
+  return "";
 }
-
 
 export function isInBounds(
   aircraft: Aircraft,
   bounds: { north: number; south: number; east: number; west: number }
 ): boolean {
   const { latitude, longitude } = aircraft.position;
-  
+
   return (
     latitude <= bounds.north &&
     latitude >= bounds.south &&
@@ -93,7 +81,6 @@ export function isInBounds(
     longitude >= bounds.west
   );
 }
-
 
 export function filterAircraft(
   aircraft: Aircraft[],
@@ -104,23 +91,29 @@ export function filterAircraft(
     onlyAirborne?: boolean;
   }
 ): Aircraft[] {
-  return aircraft.filter(a => {
+  return aircraft.filter((a) => {
     if (filter.types && filter.types.size > 0 && !filter.types.has(a.type)) {
       return false;
     }
-    
-    if (filter.minAltitude !== undefined && a.position.altitude < filter.minAltitude) {
+
+    if (
+      filter.minAltitude !== undefined &&
+      a.position.altitude < filter.minAltitude
+    ) {
       return false;
     }
-    
-    if (filter.maxAltitude !== undefined && a.position.altitude > filter.maxAltitude) {
+
+    if (
+      filter.maxAltitude !== undefined &&
+      a.position.altitude > filter.maxAltitude
+    ) {
       return false;
     }
-    
+
     if (filter.onlyAirborne && a.onGround) {
       return false;
     }
-    
+
     return true;
   });
 }

@@ -1,4 +1,12 @@
 import React from "react";
+import {
+  Plane,
+  PlaneTakeoff,
+  PlaneLanding,
+  Shield,
+  Triangle,
+  X,
+} from "lucide-react";
 import { CollisionSettings } from "../utils/collisionDetection";
 import { AircraftType } from "../types/aircraft";
 import "../styles/CollisionSettings.css";
@@ -18,32 +26,47 @@ interface CollisionSettingsPanelProps {
   onClose?: () => void;
 }
 
+const getAircraftIcon = (type: AircraftType) => {
+  switch (type) {
+    case AircraftType.LARGE_JET:
+      return <Plane size={18} />;
+    case AircraftType.SMALL_JET:
+      return <PlaneTakeoff size={18} />;
+    case AircraftType.LIGHT_AIRCRAFT:
+      return <PlaneLanding size={18} />;
+    case AircraftType.ROTARY_WING:
+      return <Plane size={18} style={{ transform: "rotate(45deg)" }} />;
+    case AircraftType.MILITARY:
+      return <Shield size={18} />;
+    case AircraftType.UNKNOWN:
+      return <Triangle size={18} />;
+    default:
+      return <Triangle size={18} />;
+  }
+};
+
 const AIRCRAFT_TYPE_INFO: Record<
   AircraftType,
-  { label: string; icon: string; color: string }
+  { label: string; color: string }
 > = {
   [AircraftType.LARGE_JET]: {
     label: "Large Jets",
-    icon: "✈️",
     color: "#0078ff",
   },
   [AircraftType.SMALL_JET]: {
     label: "Small Jets",
-    icon: "🛩️",
     color: "#00c896",
   },
   [AircraftType.LIGHT_AIRCRAFT]: {
     label: "Light Aircraft",
-    icon: "🛩",
     color: "#64c864",
   },
   [AircraftType.ROTARY_WING]: {
     label: "Rotary Wing",
-    icon: "🚁",
     color: "#ff9600",
   },
-  [AircraftType.MILITARY]: { label: "Military", icon: "✈", color: "#ff3232" },
-  [AircraftType.UNKNOWN]: { label: "Unknown", icon: "▲", color: "#969696" },
+  [AircraftType.MILITARY]: { label: "Military", color: "#ff3232" },
+  [AircraftType.UNKNOWN]: { label: "Unknown", color: "#969696" },
 };
 
 export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
@@ -73,7 +96,7 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
         <h2>Collision Settings</h2>
         {onClose && (
           <button className="close-button" onClick={onClose} title="Close">
-            ✕
+            <X size={18} />
           </button>
         )}
       </div>
@@ -297,7 +320,9 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
                       : "rgba(255, 255, 255, 0.05)",
                   }}
                 >
-                  <span className="type-icon">{info.icon}</span>
+                  <span className="type-icon">
+                    {getAircraftIcon(type as AircraftType)}
+                  </span>
                   <span className="type-label">{info.label}</span>
                 </button>
               );

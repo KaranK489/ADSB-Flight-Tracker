@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { Map as MapIcon, Loader2, Settings, Radio, X } from "lucide-react";
 import "./App.css";
 import MapView from "./components/MapView";
 import CollisionWarningsPanel from "./components/CollisionWarningsPanel";
@@ -407,7 +408,15 @@ function App() {
         }}
       >
         <div style={{ textAlign: "center", color: "white" }}>
-          <div style={{ fontSize: "32px", marginBottom: "16px" }}>🗺️</div>
+          <div
+            style={{
+              marginBottom: "16px",
+              display: "flex",
+              justifyContent: "center",
+            }}
+          >
+            <MapIcon size={32} />
+          </div>
           <h2>Validating Mapbox token...</h2>
         </div>
       </div>
@@ -426,7 +435,15 @@ function App() {
         }}
       >
         <div style={{ textAlign: "center", color: "white" }}>
-          <div style={{ fontSize: "32px", marginBottom: "16px" }}>⏳</div>
+          <div
+            style={{
+              marginBottom: "16px",
+              display: "flex",
+              justifyContent: "center",
+            }}
+          >
+            <Loader2 size={32} className="animate-spin" />
+          </div>
           <h2>Connecting to backend...</h2>
         </div>
       </div>
@@ -501,7 +518,7 @@ function App() {
             }}
             title="Settings"
           >
-            ⚙️
+            <Settings size={20} />
           </button>
           <button
             className="control-button recording-button"
@@ -511,7 +528,7 @@ function App() {
             }}
             title="Session Recording"
           >
-            ⏺
+            <Radio size={20} />
           </button>
         </div>
 
@@ -548,7 +565,7 @@ function App() {
               className="close-btn"
               onClick={() => setSelectedAircraft(null)}
             >
-              ✕
+              <X size={20} />
             </button>
             <h2>Aircraft Details</h2>
             <div className="info-grid">

@@ -135,6 +135,19 @@ body {
   }
 }
 
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
 .aircraft-info-panel h2 {
   margin: 0 0 16px 0;
   font-size: 18px;
