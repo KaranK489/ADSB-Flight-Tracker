@@ -1,11 +1,32 @@
-import os
-import requests
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+"""
+FastAPI backend for ADS-B tracking and collision warning system.
 
-OPENSKY_URL = "https://opensky-network.org/api/states/all"
+This module provides REST API endpoints for fetching and serving aircraft data
+from the OpenSky Network API.
+"""
+from pathlib import Path
 
-app = FastAPI()
+# Load environment variables from .env file before importing other modules
+# This ensures environment variables are available when modules are imported
+from dotenv import load_dotenv
+
+# Look for .env file in the backend directory
+env_path = Path(__file__).parent.parent / ".env"
+load_dotenv(dotenv_path=env_path)
+
+from fastapi import FastAPI  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+
+from app.opensky_client import OpenSkyClient  # noqa: E402
+from app.aircraft_parser import parse_opensky_response  # noqa: E402
+
+# Initialize FastAPI app
+app = FastAPI(
+    title="ADS-B Tracking Backend",
+    description="Backend API for real-time aircraft tracking and collision detection",
+)
+
+# Configure CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://localhost:3000"],
@@ -13,19 +34,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-def fetch_states(lamin: float, lamax: float, lomin: float, lomax: float):
-    username = os.getenv("OPENSKY_USERNAME")
-    password = os.getenv("OPENSKY_PASSWORD")
-    auth = (username, password) if username and password else None
+# Initialize OpenSky API client
+# Rate limits can be adjusted based on your account tier
+opensky_client = OpenSkyClient(
+    max_requests_per_second=8,   # Adjust based on your OpenSky account limits
+    max_requests_per_minute=50,   # Adjust based on your OpenSky account limits
+)
 
-    resp = requests.get(
-        OPENSKY_URL,
-        params={"lamin": lamin, "lamax": lamax, "lomin": lomin, "lomax": lomax},
-        auth=auth,
-        timeout=10,
-    )
-    resp.raise_for_status()
-    return resp.json()
 
 @app.get("/api/aircraft")
 def api_aircraft(
@@ -34,34 +49,24 @@ def api_aircraft(
     lomin: float = -88.5,
     lomax: float = -86.5,
 ):
-    raw = fetch_states(lamin, lamax, lomin, lomax)
+    """
+    Fetch aircraft data from OpenSky Network API for the specified geographic bounds.
+    
+    Args:
+        lamin: Minimum latitude (southern bound)
+        lamax: Maximum latitude (northern bound)
+        lomin: Minimum longitude (western bound)
+        lomax: Maximum longitude (eastern bound)
+        
+    Returns:
+        Dict with 'time' (timestamp) and 'aircraft' (list of aircraft data)
+    """
+    # Fetch raw data from OpenSky API
+    raw_response = opensky_client.fetch_states(lamin, lamax, lomin, lomax)
+    
+    # Parse and transform the response
+    return parse_opensky_response(raw_response)
 
-    aircraft = []
-    for s in (raw.get("states") or []):
-        icao24 = s[0]
-        callsign = (s[1] or "").strip() or None
-        lon = s[5]
-        lat = s[6]
-        alt_m = s[7]
-        vel_mps = s[9]
-        heading = s[10]
-        vert_mps = s[11]
-
-        if lat is None or lon is None:
-            continue
-
-        aircraft.append({
-            "icao24": icao24,
-            "callsign": callsign,
-            "lat": float(lat),
-            "lon": float(lon),
-            "altitude_m": float(alt_m) if alt_m is not None else None,
-            "speed_mps": float(vel_mps) if vel_mps is not None else None,
-            "heading_deg": float(heading) if heading is not None else None,
-            "vertical_rate_mps": float(vert_mps) if vert_mps is not None else None,
-        })
-
-    return {"time": raw.get("time"), "aircraft": aircraft}
 
 @app.get("/")
 async def root():
