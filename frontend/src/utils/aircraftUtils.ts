@@ -1,4 +1,5 @@
 import { Aircraft, AircraftType } from '../types/aircraft';
+import { defaultTheme } from '../config/markerTheme';
 
 export function classifyAircraftType(category: number): AircraftType {
   // Category codes:
@@ -37,23 +38,10 @@ export function classifyAircraftType(category: number): AircraftType {
 }
 
 /**
- * Returns color for aircraft type
+ * Returns color for aircraft type (uses theme)
  */
 export function getAircraftColor(type: AircraftType): [number, number, number] {
-  switch (type) {
-    case AircraftType.LARGE_JET:
-      return [0, 120, 255]; // Blue
-    case AircraftType.SMALL_JET:
-      return [0, 200, 150]; // Teal
-    case AircraftType.LIGHT_AIRCRAFT:
-      return [100, 200, 100]; // Green
-    case AircraftType.ROTARY_WING:
-      return [255, 150, 0]; // Orange
-    case AircraftType.MILITARY:
-      return [255, 50, 50]; // Red
-    default:
-      return [150, 150, 150]; // Gray
-  }
+  return defaultTheme.aircraft.fill[type];
 }
 
 export function getAircraftSize(type: AircraftType): number {

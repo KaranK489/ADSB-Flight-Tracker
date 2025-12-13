@@ -1,16 +1,21 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import Map from 'react-map-gl';
-import { DeckGL } from '@deck.gl/react';
-import { MapViewState } from '@deck.gl/core';
-import { Aircraft, PredictedTrajectory, AircraftFilter } from '../types/aircraft';
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Map from "react-map-gl";
+import { DeckGL } from "@deck.gl/react";
+import { MapViewState } from "@deck.gl/core";
+import {
+  Aircraft,
+  PredictedTrajectory,
+  AircraftFilter,
+} from "../types/aircraft";
 import {
   createAircraftLayer,
   createTrajectoryConeLayer,
   createFlightPathLayer,
-  createLabelLayer
-} from './AircraftLayers';
-import { isInBounds, filterAircraft } from '../utils/aircraftUtils';
-import { generateTrajectoryCone } from '../utils/trajectoryUtils';
+  createLabelLayer,
+} from "./AircraftLayers";
+import { isInBounds, filterAircraft } from "../utils/aircraftUtils";
+import { generateTrajectoryCone } from "../utils/trajectoryUtils";
+import { defaultTheme } from "../config/markerTheme";
 
 interface MapViewProps {
   aircraft: Aircraft[];
@@ -25,11 +30,11 @@ interface MapViewProps {
 }
 
 const INITIAL_VIEW_STATE: MapViewState = {
-  longitude: -98.5795, 
-  latitude: 39.8283,  
-  zoom: 4,             
-  pitch: 45,           
-  bearing: 0          
+  longitude: -98.5795,
+  latitude: 39.8283,
+  zoom: 4,
+  pitch: 45,
+  bearing: 0,
 };
 
 export const MapView: React.FC<MapViewProps> = ({
@@ -41,7 +46,7 @@ export const MapView: React.FC<MapViewProps> = ({
   showFlightPaths,
   mapboxToken,
   onAircraftSelect,
-  highlightedAircraft = new Set()
+  highlightedAircraft = new Set(),
 }) => {
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW_STATE);
   const [selectedAircraft, setSelectedAircraft] = useState<string | null>(null);
@@ -49,20 +54,20 @@ export const MapView: React.FC<MapViewProps> = ({
     north: 90,
     south: -90,
     east: 180,
-    west: -180
+    west: -180,
   });
 
   const updateViewBounds = useCallback((viewState: MapViewState) => {
     const { longitude, latitude, zoom } = viewState;
-    
+
     const latRange = 180 / Math.pow(2, zoom);
     const lonRange = 360 / Math.pow(2, zoom);
-    
+
     setViewBounds({
       north: Math.min(90, latitude + latRange),
       south: Math.max(-90, latitude - latRange),
       east: Math.min(180, longitude + lonRange),
-      west: Math.max(-180, longitude - lonRange)
+      west: Math.max(-180, longitude - lonRange),
     });
   }, []);
 
@@ -71,63 +76,78 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [viewState, updateViewBounds]);
 
   const visibleAircraft = useMemo(() => {
-    const inBoundsAircraft = aircraft.filter(a => isInBounds(a, viewBounds));
-    
+    const inBoundsAircraft = aircraft.filter((a) => isInBounds(a, viewBounds));
+
     return filterAircraft(inBoundsAircraft, filter);
   }, [aircraft, viewBounds, filter]);
 
   const trajectories = useMemo(() => {
     if (!showTrajectories) return [];
-    
+
     const aircraftToPredict = selectedAircraft
-      ? visibleAircraft.filter(a => a.icao24 === selectedAircraft)
+      ? visibleAircraft.filter((a) => a.icao24 === selectedAircraft)
       : visibleAircraft.slice(0, 20);
-    
+
     return aircraftToPredict
-      .filter(a => !a.onGround && a.velocity > 50)
-      .map(a => generateTrajectoryCone(a, 300, 30))
+      .filter((a) => !a.onGround && a.velocity > 50)
+      .map((a) => generateTrajectoryCone(a, 300, 30))
       .flat();
   }, [visibleAircraft, showTrajectories, selectedAircraft]);
 
-  const handleAircraftClick = useCallback((info: any) => {
-    if (info.object) {
-      const aircraft = info.object as Aircraft;
-      setSelectedAircraft(aircraft.icao24);
-      onAircraftSelect?.(aircraft);
-    } else {
-      setSelectedAircraft(null);
-      onAircraftSelect?.(null);
-    }
-  }, [onAircraftSelect]);
+  const handleAircraftClick = useCallback(
+    (info: any) => {
+      if (info.object) {
+        const aircraft = info.object as Aircraft;
+        setSelectedAircraft(aircraft.icao24);
+        onAircraftSelect?.(aircraft);
+      } else {
+        setSelectedAircraft(null);
+        onAircraftSelect?.(null);
+      }
+    },
+    [onAircraftSelect]
+  );
 
   const layers = useMemo(() => {
     const layerList = [];
-    
+
     if (showFlightPaths) {
       layerList.push(createFlightPathLayer(flightPaths, showFlightPaths));
     }
-    
+
     if (showTrajectories && trajectories.length > 0) {
       const trajectoryGroups: { [key: string]: PredictedTrajectory[] } = {};
-      trajectories.forEach(t => {
+      trajectories.forEach((t) => {
         if (!trajectoryGroups[t.icao24]) {
           trajectoryGroups[t.icao24] = [];
         }
         trajectoryGroups[t.icao24].push(t);
       });
-      
+
       const cones = Object.values(trajectoryGroups) as PredictedTrajectory[][];
       layerList.push(createTrajectoryConeLayer(cones, showTrajectories, false));
     }
-    
+
     layerList.push(
-      createAircraftLayer(visibleAircraft, selectedAircraft, highlightedAircraft, handleAircraftClick)
+      createAircraftLayer(
+        visibleAircraft,
+        selectedAircraft,
+        highlightedAircraft,
+        handleAircraftClick
+      )
     );
-    
+
     if (showLabels) {
-      layerList.push(createLabelLayer(visibleAircraft, showLabels, selectedAircraft, highlightedAircraft));
+      layerList.push(
+        createLabelLayer(
+          visibleAircraft,
+          showLabels,
+          selectedAircraft,
+          highlightedAircraft
+        )
+      );
     }
-    
+
     return layerList;
   }, [
     visibleAircraft,
@@ -138,7 +158,7 @@ export const MapView: React.FC<MapViewProps> = ({
     showLabels,
     showTrajectories,
     showFlightPaths,
-    handleAircraftClick
+    handleAircraftClick,
   ]);
 
   return (
@@ -150,23 +170,36 @@ export const MapView: React.FC<MapViewProps> = ({
       getTooltip={({ object }: any) => {
         if (object && object.icao24) {
           const aircraft = object as Aircraft;
+          const theme = defaultTheme;
           const altitudeFt = Math.round(aircraft.position.altitude * 3.28084);
           const speedKts = Math.round(aircraft.velocity * 1.94384);
           return {
             html: `
-              <div style="background: rgba(0,0,0,0.8); padding: 8px; border-radius: 4px; color: white; font-family: monospace; font-size: 12px;">
-                <strong>${aircraft.callsign.trim() || aircraft.icao24}</strong><br/>
+              <div style="background: ${
+                theme.tooltip.background
+              }; padding: 8px; border-radius: 4px; color: ${
+              theme.tooltip.text
+            }; font-family: monospace; font-size: 12px; border: 1px solid ${
+              theme.tooltip.border
+            };">
+                <strong>${
+                  aircraft.callsign.trim() || aircraft.icao24
+                }</strong><br/>
                 Type: ${aircraft.type}<br/>
                 Altitude: ${altitudeFt} ft<br/>
                 Speed: ${speedKts} kts<br/>
                 Heading: ${Math.round(aircraft.heading)}°<br/>
-                ${aircraft.onGround ? '<span style="color: #ff6b6b;">ON GROUND</span>' : '<span style="color: #51cf66;">AIRBORNE</span>'}
+                ${
+                  aircraft.onGround
+                    ? `<span style="color: ${theme.tooltip.status.onGround};">ON GROUND</span>`
+                    : `<span style="color: ${theme.tooltip.status.airborne};">AIRBORNE</span>`
+                }
               </div>
             `,
             style: {
-              backgroundColor: 'transparent',
-              padding: '0'
-            }
+              backgroundColor: "transparent",
+              padding: "0",
+            },
           };
         }
         return null;
@@ -174,14 +207,14 @@ export const MapView: React.FC<MapViewProps> = ({
     >
       <Map
         mapboxAccessToken={mapboxToken}
-        mapStyle="mapbox://styles/mapbox/satellite-streets-v12"
-        style={{ width: '100%', height: '100%' }}
-        terrain={{ source: 'mapbox-dem', exaggeration: 1.5 }}
-        projection={{ name: 'globe' }}
+        mapStyle="mapbox://styles/mapbox/standard"
+        style={{ width: "100%", height: "100%" }}
+        terrain={{ source: "mapbox-dem", exaggeration: 1.5 }}
+        projection={{ name: "globe" }}
         fog={{
           range: [0.8, 8],
-          color: '#ccc',
-          'horizon-blend': 0.1
+          color: "#ccc",
+          "horizon-blend": 0.1,
         }}
       />
     </DeckGL>

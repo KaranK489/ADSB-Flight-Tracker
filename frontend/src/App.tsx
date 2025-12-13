@@ -1,36 +1,41 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import './App.css'
-import MapView from './components/MapView'
-import CollisionWarningsPanel from './components/CollisionWarningsPanel'
-import CollisionSettingsPanel from './components/CollisionSettingsPanel'
-import { RecordingPanel } from './components/RecordingPanel'
-import { PlaybackControls } from './components/PlaybackControls'
-import { Aircraft, AircraftType } from './types/aircraft'
-import { classifyAircraftType } from './utils/aircraftUtils'
+import { useState, useEffect, useCallback } from "react";
+import "./App.css";
+import MapView from "./components/MapView";
+import CollisionWarningsPanel from "./components/CollisionWarningsPanel";
+import CollisionSettingsPanel from "./components/CollisionSettingsPanel";
+import { RecordingPanel } from "./components/RecordingPanel";
+import { PlaybackControls } from "./components/PlaybackControls";
+import { BackendErrorScreen } from "./components/BackendErrorScreen";
+import { Aircraft, AircraftType } from "./types/aircraft";
 import {
   detectCollisions,
   CollisionWarning,
-  CollisionSettings
-} from './utils/collisionDetection'
-import { sessionRecorder, RecordedSession } from './utils/sessionRecorder'
-import { sessionPlayer } from './utils/sessionPlayer'
-import { fetchAircraftFromBackend } from './utils/apiUtils'
+  CollisionSettings,
+} from "./utils/collisionDetection";
+import { sessionRecorder, RecordedSession } from "./utils/sessionRecorder";
+import { sessionPlayer } from "./utils/sessionPlayer";
+import { fetchAircraftFromBackend } from "./utils/apiUtils";
+import { validateMapboxToken } from "./utils/mapboxUtils";
 
 // Mapbox token NEED TO ADD
-const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || 'pk.eyJ1IjoiZXhhbXBsZSIsImEiOiJjbGV4YW1wbGUifQ.example';
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
-
-// Default bounds for fetching aircraft (Chicago area - matches backend defaults)
-const DEFAULT_FETCH_BOUNDS = {
-  minLat: 41.0,
-  maxLat: 43.0,
-  minLon: -88.5,
-  maxLon: -86.5
-};
+const MAPBOX_TOKEN =
+  import.meta.env.VITE_MAPBOX_TOKEN ||
+  "pk.eyJ1IjoiZXhhbXBsZSIsImEiOiJjbGV4YW1wbGUifQ.example";
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 
 function App() {
+  const [mapboxError, setMapboxError] = useState<{ message: string } | null>(
+    null
+  );
+  const [isCheckingMapbox, setIsCheckingMapbox] = useState(true);
+  const [backendError, setBackendError] = useState<{ message: string } | null>(
+    null
+  );
+  const [isCheckingConnection, setIsCheckingConnection] = useState(false);
   const [aircraft, setAircraft] = useState<Aircraft[]>([]);
-  const [flightPaths, setFlightPaths] = useState<Map<string, number[][]>>(new Map());
+  const [flightPaths, setFlightPaths] = useState<Map<string, number[][]>>(
+    new Map()
+  );
   const [selectedTypes, setSelectedTypes] = useState<Set<AircraftType>>(
     new Set([
       AircraftType.LARGE_JET,
@@ -38,41 +43,227 @@ function App() {
       AircraftType.LIGHT_AIRCRAFT,
       AircraftType.ROTARY_WING,
       AircraftType.MILITARY,
-      AircraftType.UNKNOWN
+      AircraftType.UNKNOWN,
     ])
   );
   const [showLabels, setShowLabels] = useState(true);
   const [showTrajectories, setShowTrajectories] = useState(true);
   const [showFlightPaths, setShowFlightPaths] = useState(true);
-  const [selectedAircraft, setSelectedAircraft] = useState<Aircraft | null>(null);
-  const [collisionWarnings, setCollisionWarnings] = useState<CollisionWarning[]>([]);
-  const [selectedWarning, setSelectedWarning] = useState<CollisionWarning | null>(null);
-  const [collisionSettings, setCollisionSettings] = useState<CollisionSettings>({
-    maxHorizontalSeparation: 2000,
-    maxVerticalSeparation: 1000,
-    predictionHorizon: 60,
-    coneHalfAngle: 15,
-    distanceSensitivity: 500,
-    timeSensitivity: 120
-  });
+  const [selectedAircraft, setSelectedAircraft] = useState<Aircraft | null>(
+    null
+  );
+  const [collisionWarnings, setCollisionWarnings] = useState<
+    CollisionWarning[]
+  >([]);
+  const [selectedWarning, setSelectedWarning] =
+    useState<CollisionWarning | null>(null);
+  const [collisionSettings, setCollisionSettings] = useState<CollisionSettings>(
+    {
+      maxHorizontalSeparation: 2000,
+      maxVerticalSeparation: 1000,
+      predictionHorizon: 60,
+      coneHalfAngle: 15,
+      distanceSensitivity: 500,
+      timeSensitivity: 120,
+    }
+  );
   const [isReplayMode, setIsReplayMode] = useState(false);
-  const aircraftRef = useRef<Aircraft[]>([]);
+
+  // Check Mapbox token on mount (before checking backend)
+  useEffect(() => {
+    const checkMapboxToken = async () => {
+      setIsCheckingMapbox(true);
+      setMapboxError(null);
+
+      try {
+        const validation = await validateMapboxToken(MAPBOX_TOKEN);
+
+        if (!validation.isValid) {
+          setMapboxError({
+            message: validation.error || "Invalid Mapbox token",
+          });
+          setIsCheckingMapbox(false);
+          return;
+        }
+
+        // Token is valid
+        setIsCheckingMapbox(false);
+        setMapboxError(null);
+      } catch (error: any) {
+        setMapboxError({
+          message: error.message || "Failed to validate Mapbox token",
+        });
+        setIsCheckingMapbox(false);
+        console.error("Mapbox token validation failed:", error);
+      }
+    };
+
+    checkMapboxToken();
+  }, []);
+
+  // Check backend connection on mount (only after Mapbox validation passes)
+  useEffect(() => {
+    // Don't check backend if Mapbox validation failed or is still checking
+    if (mapboxError || isCheckingMapbox) return;
+
+    const checkBackendConnection = async () => {
+      setIsCheckingConnection(true);
+      setBackendError(null);
+
+      try {
+        // Try to fetch from backend with a timeout
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+
+        const response = await fetch(
+          `${BACKEND_URL}/api/aircraft?lamin=41.0&lamax=43.0&lomin=-88.5&lomax=-86.5`,
+          {
+            signal: controller.signal,
+            method: "GET",
+          }
+        );
+
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          throw new Error(
+            `Backend returned ${response.status} ${response.statusText}`
+          );
+        }
+
+        // Connection successful
+        setIsCheckingConnection(false);
+        setBackendError(null);
+      } catch (error: any) {
+        const errorMessage =
+          error.name === "AbortError"
+            ? "Connection timeout - backend did not respond within 5 seconds"
+            : error.message || "Failed to connect to backend";
+
+        setIsCheckingConnection(false);
+        setBackendError({ message: errorMessage });
+        console.error("Backend connection failed:", error);
+      }
+    };
+
+    checkBackendConnection();
+  }, [mapboxError, isCheckingMapbox]);
+
+  const handleRetryMapbox = useCallback(async () => {
+    setIsCheckingMapbox(true);
+    setMapboxError(null);
+
+    try {
+      const validation = await validateMapboxToken(MAPBOX_TOKEN);
+
+      if (!validation.isValid) {
+        setMapboxError({ message: validation.error || "Invalid Mapbox token" });
+        setIsCheckingMapbox(false);
+        return;
+      }
+
+      setIsCheckingMapbox(false);
+      setMapboxError(null);
+    } catch (error: any) {
+      setMapboxError({
+        message: error.message || "Failed to validate Mapbox token",
+      });
+      setIsCheckingMapbox(false);
+    }
+  }, []);
+
+  const handleRetryConnection = useCallback(async () => {
+    setIsCheckingConnection(true);
+    setBackendError(null);
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+      const response = await fetch(
+        `${BACKEND_URL}/api/aircraft?lamin=41.0&lamax=43.0&lomin=-88.5&lomax=-86.5`,
+        {
+          signal: controller.signal,
+          method: "GET",
+        }
+      );
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        throw new Error(
+          `Backend returned ${response.status} ${response.statusText}`
+        );
+      }
+
+      setIsCheckingConnection(false);
+      setBackendError(null);
+    } catch (error: any) {
+      const errorMessage =
+        error.name === "AbortError"
+          ? "Connection timeout - backend did not respond within 5 seconds"
+          : error.message || "Failed to connect to backend";
+
+      setIsCheckingConnection(false);
+      setBackendError({ message: errorMessage });
+    }
+  }, []);
 
   // Initialize IndexedDB on mount
   useEffect(() => {
     sessionRecorder.initDB().catch(console.error);
   }, []);
 
-  const updateFlightPaths = useCallback((aircraftData: Aircraft[]) => {
-    setFlightPaths(prev => {
+  useEffect(() => {
+    // Don't fetch if backend connection failed or still checking
+    if (backendError || isCheckingConnection || isReplayMode) return;
+
+    const fetchAircraftData = async () => {
+      try {
+        const liveAircraft = await fetchAircraftFromBackend(BACKEND_URL);
+        setAircraft(liveAircraft);
+
+        // Update flight paths
+        updateFlightPaths(liveAircraft);
+
+        // Detect collisions
+        const warnings = detectCollisions(liveAircraft, collisionSettings);
+        setCollisionWarnings(warnings);
+
+        // Record snapshot if recording
+        const recordingStatus = sessionRecorder.getRecordingStatus();
+        if (recordingStatus.isRecording) {
+          sessionRecorder.recordSnapshot(liveAircraft, warnings);
+        }
+      } catch (error) {
+        console.error("Error fetching aircraft data:", error);
+        // Set backend error to stop further attempts
+        setBackendError({
+          message:
+            error instanceof Error
+              ? error.message
+              : "Failed to fetch aircraft data",
+        });
+      }
+    };
+
+    fetchAircraftData();
+
+    const interval = setInterval(fetchAircraftData, 5000);
+
+    return () => clearInterval(interval);
+  }, [collisionSettings, isReplayMode, backendError, isCheckingConnection]);
+
+  const updateFlightPaths = (aircraftData: Aircraft[]) => {
+    setFlightPaths((prev) => {
       const updated = new Map(prev);
 
-      aircraftData.forEach(ac => {
+      aircraftData.forEach((ac) => {
         const existingPath = updated.get(ac.icao24) || [];
         const newPoint: number[] = [
           ac.position.longitude,
           ac.position.latitude,
-          ac.position.altitude
+          ac.position.altitude,
         ];
 
         const updatedPath = [...existingPath, newPoint].slice(-50);
@@ -81,71 +272,10 @@ function App() {
 
       return updated;
     });
-  }, []);
-
-  useEffect(() => {
-    // Skip fetching if in replay mode
-    if (isReplayMode) return;
-
-    const fetchAircraftData = async () => {
-      try {
-        // Fetch live aircraft data from backend
-        const liveAircraft = await fetchAircraftFromBackend(BACKEND_URL, DEFAULT_FETCH_BOUNDS);
-
-        if (liveAircraft.length > 0) {
-          aircraftRef.current = liveAircraft; // Keep ref in sync
-          setAircraft(liveAircraft);
-
-          // Update flight paths
-          updateFlightPaths(liveAircraft);
-
-          // Detect collisions using API data
-          const warnings = detectCollisions(liveAircraft, collisionSettings);
-          setCollisionWarnings(warnings);
-
-          // Record snapshot if recording
-          const recordingStatus = sessionRecorder.getRecordingStatus();
-          if (recordingStatus.isRecording) {
-            sessionRecorder.recordSnapshot(liveAircraft, warnings);
-          }
-        } else {
-          console.warn('No aircraft data received from backend');
-        }
-      } catch (error) {
-        console.error('Error fetching aircraft data from backend:', error);
-        // Fallback to demo data if backend fails
-        try {
-          const demoAircraft: Aircraft[] = generateDemoAircraft(20);
-          aircraftRef.current = demoAircraft; // Keep ref in sync
-          setAircraft(demoAircraft);
-          updateFlightPaths(demoAircraft);
-          const warnings = detectCollisions(demoAircraft, collisionSettings);
-          setCollisionWarnings(warnings);
-        } catch (fallbackError) {
-          console.error('Error generating fallback demo data:', fallbackError);
-        }
-      }
-    };
-
-    fetchAircraftData();
-
-    // Fetch every 5 seconds (OpenSky API rate limit friendly)
-    const interval = setInterval(fetchAircraftData, 5000);
-
-    return () => clearInterval(interval);
-  }, [collisionSettings, isReplayMode, updateFlightPaths]);
-
-  // Immediately recalculate warnings when collision settings change
-  useEffect(() => {
-    if (isReplayMode || aircraftRef.current.length === 0) return;
-
-    // Recalculate collisions immediately when settings change using current API data
-    const warnings = detectCollisions(aircraftRef.current, collisionSettings);
-    setCollisionWarnings(warnings);
-  }, [collisionSettings, isReplayMode]);
+  };
 
   const handleTypeToggle = useCallback((type: AircraftType) => {
-    setSelectedTypes(prev => {
+    setSelectedTypes((prev) => {
       const updated = new Set(prev);
       if (updated.has(type)) {
         updated.delete(type);
@@ -167,7 +297,6 @@ function App() {
 
       // Set up playback callback
       sessionPlayer.onSnapshot((replayAircraft, replayWarnings) => {
-        aircraftRef.current = replayAircraft;
         setAircraft(replayAircraft);
         setCollisionWarnings(replayWarnings);
         updateFlightPaths(replayAircraft);
@@ -176,36 +305,97 @@ function App() {
       // Play first snapshot immediately
       sessionPlayer.play();
     }
-  }, [updateFlightPaths]);
+  }, []);
 
   const handleExitReplay = useCallback(() => {
     sessionPlayer.stop();
     sessionPlayer.unload();
     setIsReplayMode(false);
-    aircraftRef.current = [];
     setAircraft([]);
     setFlightPaths(new Map());
     setCollisionWarnings([]);
   }, []);
 
-  const filteredAircraft = aircraft.filter(ac => selectedTypes.has(ac.type));
+  // Show error screen if Mapbox token is invalid
+  if (mapboxError) {
+    return (
+      <BackendErrorScreen
+        errorType="mapbox"
+        title="Invalid Mapbox Access Token"
+        message="Unable to initialize the map. A valid Mapbox access token is required."
+        error={mapboxError.message}
+        details={[
+          { label: "Token", value: MAPBOX_TOKEN.substring(0, 20) + "..." },
+        ]}
+        onRetry={handleRetryMapbox}
+        showRetry={true}
+        helpText="Please set a valid Mapbox access token in the VITE_MAPBOX_TOKEN environment variable. You can get a token from https://account.mapbox.com/access-tokens/"
+      />
+    );
+  }
 
-  // Compute highlighted aircraft IDs from selected warning
-  const highlightedAircraft = useMemo(() => {
-    if (selectedWarning) {
-      return new Set([
-        selectedWarning.aircraft1.icao24,
-        selectedWarning.aircraft2.icao24
-      ]);
-    }
-    return new Set<string>();
-  }, [selectedWarning]);
+  // Show error screen if backend connection failed
+  if (backendError) {
+    return (
+      <BackendErrorScreen
+        errorType="backend"
+        title="Backend Connection Failed"
+        message="Unable to connect to the backend server."
+        error={backendError.message}
+        details={[{ label: "Backend URL", value: BACKEND_URL }]}
+        onRetry={handleRetryConnection}
+        showRetry={true}
+      />
+    );
+  }
+
+  // Show loading state while checking
+  if (isCheckingMapbox) {
+    return (
+      <div
+        className="app"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <div style={{ textAlign: "center", color: "white" }}>
+          <div style={{ fontSize: "32px", marginBottom: "16px" }}>🗺️</div>
+          <h2>Validating Mapbox token...</h2>
+        </div>
+      </div>
+    );
+  }
+
+  // Show loading state while checking backend connection
+  if (isCheckingConnection) {
+    return (
+      <div
+        className="app"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <div style={{ textAlign: "center", color: "white" }}>
+          <div style={{ fontSize: "32px", marginBottom: "16px" }}>⏳</div>
+          <h2>Connecting to backend...</h2>
+        </div>
+      </div>
+    );
+  }
+
+  const filteredAircraft = aircraft.filter((ac) => selectedTypes.has(ac.type));
 
   return (
     <div className="app">
       <header className="app-header">
         <h1>Real-Time Aircraft Tracking</h1>
-        <p className="subtitle">ADS-B Live Visualization with Flight Path Prediction</p>
+        <p className="subtitle">
+          ADS-B Live Visualization with Flight Path Prediction
+        </p>
       </header>
 
       <main className="app-main">
@@ -218,7 +408,6 @@ function App() {
           showFlightPaths={showFlightPaths}
           mapboxToken={MAPBOX_TOKEN}
           onAircraftSelect={handleAircraftSelect}
-          highlightedAircraft={highlightedAircraft}
         />
 
         <CollisionWarningsPanel
@@ -246,9 +435,7 @@ function App() {
           isReplayMode={isReplayMode}
         />
 
-        {isReplayMode && (
-          <PlaybackControls onExit={handleExitReplay} />
-        )}
+        {isReplayMode && <PlaybackControls onExit={handleExitReplay} />}
 
         {selectedAircraft && (
           <div className="aircraft-info-panel">
@@ -262,7 +449,9 @@ function App() {
             <div className="info-grid">
               <div className="info-item">
                 <span className="label">Callsign:</span>
-                <span className="value">{selectedAircraft.callsign.trim() || selectedAircraft.icao24}</span>
+                <span className="value">
+                  {selectedAircraft.callsign.trim() || selectedAircraft.icao24}
+                </span>
               </div>
               <div className="info-item">
                 <span className="label">ICAO24:</span>
@@ -274,24 +463,36 @@ function App() {
               </div>
               <div className="info-item">
                 <span className="label">Altitude:</span>
-                <span className="value">{Math.round(selectedAircraft.position.altitude * 3.28084)} ft</span>
+                <span className="value">
+                  {Math.round(selectedAircraft.position.altitude * 3.28084)} ft
+                </span>
               </div>
               <div className="info-item">
                 <span className="label">Speed:</span>
-                <span className="value">{Math.round(selectedAircraft.velocity * 1.94384)} kts</span>
+                <span className="value">
+                  {Math.round(selectedAircraft.velocity * 1.94384)} kts
+                </span>
               </div>
               <div className="info-item">
                 <span className="label">Heading:</span>
-                <span className="value">{Math.round(selectedAircraft.heading)}°</span>
+                <span className="value">
+                  {Math.round(selectedAircraft.heading)}°
+                </span>
               </div>
               <div className="info-item">
                 <span className="label">Vertical Rate:</span>
-                <span className="value">{Math.round(selectedAircraft.verticalRate * 196.85)} ft/min</span>
+                <span className="value">
+                  {Math.round(selectedAircraft.verticalRate * 196.85)} ft/min
+                </span>
               </div>
               <div className="info-item">
                 <span className="label">Status:</span>
-                <span className={`value ${selectedAircraft.onGround ? 'on-ground' : 'airborne'}`}>
-                  {selectedAircraft.onGround ? 'ON GROUND' : 'AIRBORNE'}
+                <span
+                  className={`value ${
+                    selectedAircraft.onGround ? "on-ground" : "airborne"
+                  }`}
+                >
+                  {selectedAircraft.onGround ? "ON GROUND" : "AIRBORNE"}
                 </span>
               </div>
             </div>
@@ -299,38 +500,7 @@ function App() {
         )}
       </main>
     </div>
-  )
+  );
 }
 
-//just generated data for demo
-function generateDemoAircraft(count: number): Aircraft[] {
-  const aircraft: Aircraft[] = [];
-  const types = [1, 2, 3, 4, 5, 6, 7];
-
-  for (let i = 0; i < count; i++) {
-    const lat = 35 + Math.random() * 10;
-    const lon = -105 + Math.random() * 10;
-    const category = types[Math.floor(Math.random() * types.length)];
-
-    aircraft.push({
-      icao24: `demo${i.toString().padStart(3, '0')}`,
-      callsign: `FLT${Math.floor(Math.random() * 9999)}`,
-      position: {
-        latitude: lat,
-        longitude: lon,
-        altitude: 5000 + Math.random() * 10000
-      },
-      velocity: 100 + Math.random() * 200,
-      heading: Math.random() * 360,
-      verticalRate: (Math.random() - 0.5) * 10,
-      onGround: Math.random() < 0.1,
-      lastContact: Date.now() / 1000,
-      type: classifyAircraftType(category),
-      category
-    });
-  }
-
-  return aircraft;
-}
-
-export default App
+export default App;

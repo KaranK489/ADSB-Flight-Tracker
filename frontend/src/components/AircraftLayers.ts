@@ -1,7 +1,8 @@
-import { ScatterplotLayer, PathLayer, TextLayer } from '@deck.gl/layers';
-import { Aircraft, PredictedTrajectory } from '../types/aircraft';
-import { getAircraftColor, getAircraftSize } from '../utils/aircraftUtils';
-import { trajectoryToPath } from '../utils/trajectoryUtils';
+import { ScatterplotLayer, PathLayer, TextLayer } from "@deck.gl/layers";
+import { Aircraft, PredictedTrajectory } from "../types/aircraft";
+import { getAircraftColor, getAircraftSize } from "../utils/aircraftUtils";
+import { trajectoryToPath } from "../utils/trajectoryUtils";
+import { defaultTheme } from "../config/markerTheme";
 
 export function createAircraftLayer(
   aircraft: Aircraft[],
@@ -9,64 +10,81 @@ export function createAircraftLayer(
   highlightedAircraft: Set<string> = new Set(),
   onClick?: (info: any) => void
 ) {
+  const theme = defaultTheme;
+
   return new ScatterplotLayer({
-    id: 'aircraft-layer',
+    id: "aircraft-layer",
     data: aircraft,
     pickable: true,
-    opacity: 0.8,
+    opacity: theme.aircraft.opacity.default,
     stroked: true,
     filled: true,
     radiusScale: 100,
     radiusMinPixels: 4,
     radiusMaxPixels: 20,
     lineWidthMinPixels: 1,
-    
+
     getPosition: (d: Aircraft) => [
       d.position.longitude,
       d.position.latitude,
-      d.position.altitude
+      d.position.altitude,
     ],
-    
+
     getRadius: (d: Aircraft) => {
       const baseSize = getAircraftSize(d.type);
       if (highlightedAircraft.has(d.icao24)) {
-        return baseSize * 2.0; // Larger for collision warnings
+        return baseSize * 2.0;
       }
       return d.icao24 === selectedAircraft ? baseSize * 1.5 : baseSize;
     },
-    
+
     getFillColor: (d: Aircraft) => {
       const color = getAircraftColor(d.type);
       if (highlightedAircraft.has(d.icao24)) {
-        return [255, 0, 0, 255];
+        return [...theme.aircraft.stroke.highlighted, 255];
       }
-      return d.icao24 === selectedAircraft 
-        ? [255, 255, 0, 255]
-        : [...color, 200];
+      const opacity =
+        d.icao24 === selectedAircraft
+          ? Math.floor(theme.aircraft.opacity.selected * 255)
+          : Math.floor(theme.aircraft.opacity.default * 255);
+      return d.icao24 === selectedAircraft
+        ? [...theme.aircraft.stroke.selected, opacity]
+        : [...color, opacity];
     },
-    
+
     getLineColor: (d: Aircraft) => {
       if (highlightedAircraft.has(d.icao24)) {
-        return [255, 0, 0];
+        return theme.aircraft.stroke.highlighted;
       }
-      return d.icao24 === selectedAircraft ? [255, 255, 0] : [255, 255, 255];
+      return d.icao24 === selectedAircraft
+        ? theme.aircraft.stroke.selected
+        : theme.aircraft.stroke.default;
     },
-    
+
     getLineWidth: (d: Aircraft) => {
       if (highlightedAircraft.has(d.icao24)) {
         return 3;
       }
       return d.icao24 === selectedAircraft ? 2 : 1;
     },
-    
+
     onClick: onClick,
-    
+
     updateTriggers: {
-      getPosition: aircraft.map(a => `${a.icao24}-${a.position.longitude}-${a.position.latitude}`),
-      getRadius: [selectedAircraft, Array.from(highlightedAircraft).join(',')],
-      getFillColor: [aircraft.map(a => a.type), selectedAircraft, Array.from(highlightedAircraft).join(',')],
-      getLineColor: [selectedAircraft, Array.from(highlightedAircraft).join(',')],
-    }
+      getPosition: aircraft.map(
+        (a) => `${a.icao24}-${a.position.longitude}-${a.position.latitude}`
+      ),
+      getRadius: [selectedAircraft, Array.from(highlightedAircraft).join(",")],
+      getFillColor: [
+        aircraft.map((a) => a.type),
+        selectedAircraft,
+        Array.from(highlightedAircraft).join(","),
+      ],
+      getLineColor: [
+        selectedAircraft,
+        Array.from(highlightedAircraft).join(","),
+      ],
+    },
   });
 }
 
@@ -78,93 +96,99 @@ export function createTrajectoryLayer(
   visible: boolean = true
 ) {
   return new PathLayer({
-    id: 'trajectory-layer',
+    id: "trajectory-layer",
     data: trajectories,
     pickable: false,
     widthScale: 20,
     widthMinPixels: 2,
     widthMaxPixels: 8,
     visible,
-    
+
     getPath: (d: PredictedTrajectory) => trajectoryToPath(d) as any,
-    
+
     getColor: (d: PredictedTrajectory) => {
       const alpha = Math.floor(d.confidence * 150);
       return [100, 150, 255, alpha]; // Blue with confidence-based transparency
     },
-    
+
     getWidth: (d: PredictedTrajectory) => d.confidence * 2,
-    
+
     updateTriggers: {
-      getPath: trajectories.map(t => t.icao24),
-    }
+      getPath: trajectories.map((t) => t.icao24),
+    },
   });
 }
-
 
 export function createTrajectoryConeLayer(
   trajectoryCones: PredictedTrajectory[][],
   visible: boolean = true,
   highlightConflicts: boolean = false
 ) {
+  const theme = defaultTheme;
   const allConeTrajectories = trajectoryCones.flat();
-  
+
   return new PathLayer({
-    id: 'trajectory-cone-layer',
+    id: "trajectory-cone-layer",
     data: allConeTrajectories,
     pickable: false,
     widthScale: 20,
-    widthMinPixels: 2, 
-    widthMaxPixels: 6, 
+    widthMinPixels: 2,
+    widthMaxPixels: 6,
     visible,
-    
+
     getPath: (d: PredictedTrajectory) => trajectoryToPath(d) as any,
-    
+
     getColor: (d: PredictedTrajectory) => {
-      const alpha = highlightConflicts ? 255 : Math.floor(d.confidence * 180);
-      return [255, 255, 0, alpha]; 
+      const alpha = highlightConflicts
+        ? 255
+        : Math.floor(d.confidence * (theme.trajectory.cone[3] / 255) * 255);
+      return [
+        theme.trajectory.cone[0],
+        theme.trajectory.cone[1],
+        theme.trajectory.cone[2],
+        alpha,
+      ];
     },
-    
-    getWidth: (d: PredictedTrajectory) => d.confidence * 2, 
-    
+
+    getWidth: (d: PredictedTrajectory) => d.confidence * 2,
+
     updateTriggers: {
-      getPath: allConeTrajectories.map(t => t.icao24),
+      getPath: allConeTrajectories.map((t) => t.icao24),
       getColor: highlightConflicts,
-    }
+    },
   });
 }
-
 
 export function createFlightPathLayer(
   flightPaths: Map<string, number[][]>,
   visible: boolean = true
 ) {
+  const theme = defaultTheme;
   const pathData = Array.from(flightPaths.entries()).map(([icao24, path]) => ({
     icao24,
-    path
+    path,
   }));
-  
+
   return new PathLayer({
-    id: 'flight-path-layer',
+    id: "flight-path-layer",
     data: pathData,
     pickable: false,
     widthScale: 20,
     widthMinPixels: 1,
     widthMaxPixels: 3,
     visible,
-    
+
     getPath: (d: any) => d.path,
-    
-    getColor: [200, 200, 200, 100],
-    
+
+    getColor: theme.trajectory.path,
+
     getWidth: 1,
-    
+
     updateTriggers: {
-      getPath: pathData.map(d => d.icao24),
-    }
+      getPath: pathData.map((d) => d.icao24),
+    },
   });
 }
-
 
 export function createLabelLayer(
   aircraft: Aircraft[],
@@ -172,50 +196,56 @@ export function createLabelLayer(
   selectedAircraft: string | null = null,
   highlightedAircraft: Set<string> = new Set()
 ) {
+  const theme = defaultTheme;
+
   return new TextLayer({
-    id: 'label-layer',
+    id: "label-layer",
     data: aircraft,
     pickable: false,
     visible,
-    
+
     getPosition: (d: Aircraft) => [
       d.position.longitude,
       d.position.latitude,
-      d.position.altitude + 200 
+      d.position.altitude + 200,
     ],
-    
+
     getText: (d: Aircraft) => {
       const callsign = d.callsign.trim() || d.icao24;
-      const altitude = Math.round(d.position.altitude * 3.28084 / 100); // Convert to flight level
+      const altitude = Math.round((d.position.altitude * 3.28084) / 100);
       return `${callsign}\nFL${altitude}`;
     },
-    
+
     getSize: (d: Aircraft) => {
       if (highlightedAircraft.has(d.icao24)) {
-        return 16; // Larger for collision warnings
+        return theme.label.font.sizes.highlighted;
       }
-      return d.icao24 === selectedAircraft ? 14 : 11;
+      return d.icao24 === selectedAircraft
+        ? theme.label.font.sizes.selected
+        : theme.label.font.sizes.default;
     },
-    
+
     getColor: (d: Aircraft) => {
       if (highlightedAircraft.has(d.icao24)) {
-        return [255, 0, 0, 255]; // Red for collision warnings
+        return theme.label.color.highlighted;
       }
-      return d.icao24 === selectedAircraft ? [255, 255, 0, 255] : [255, 255, 255, 200];
+      return d.icao24 === selectedAircraft
+        ? theme.label.color.selected
+        : theme.label.color.default;
     },
-    
+
     getAngle: 0,
-    getTextAnchor: 'middle',
-    getAlignmentBaseline: 'bottom',
-    fontFamily: 'Monaco, monospace',
-    fontWeight: 'bold',
-    outlineWidth: 2,
-    outlineColor: [0, 0, 0, 255],
-    
+    getTextAnchor: "middle",
+    getAlignmentBaseline: "bottom",
+    fontFamily: theme.label.font.family,
+    fontWeight: theme.label.font.weight,
+    outlineWidth: theme.label.outline.width,
+    outlineColor: theme.label.outline.color,
+
     updateTriggers: {
-      getText: aircraft.map(a => `${a.callsign}-${a.position.altitude}`),
-      getSize: [selectedAircraft, Array.from(highlightedAircraft).join(',')],
-      getColor: [selectedAircraft, Array.from(highlightedAircraft).join(',')],
-    }
+      getText: aircraft.map((a) => `${a.callsign}-${a.position.altitude}`),
+      getSize: [selectedAircraft, Array.from(highlightedAircraft).join(",")],
+      getColor: [selectedAircraft, Array.from(highlightedAircraft).join(",")],
+    },
   });
 }
