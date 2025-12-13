@@ -1,7 +1,7 @@
-import React from 'react';
-import { CollisionSettings } from '../utils/collisionDetection';
-import { AircraftType } from '../types/aircraft';
-import '../styles/CollisionSettings.css';
+import React from "react";
+import { CollisionSettings } from "../utils/collisionDetection";
+import { AircraftType } from "../types/aircraft";
+import "../styles/CollisionSettings.css";
 
 interface CollisionSettingsPanelProps {
   settings: CollisionSettings;
@@ -15,15 +15,35 @@ interface CollisionSettingsPanelProps {
   onToggleTrajectories?: () => void;
   showFlightPaths?: boolean;
   onToggleFlightPaths?: () => void;
+  onClose?: () => void;
 }
 
-const AIRCRAFT_TYPE_INFO: Record<AircraftType, { label: string; icon: string; color: string }> = {
-  [AircraftType.LARGE_JET]: { label: 'Large Jets', icon: '✈️', color: '#0078ff' },
-  [AircraftType.SMALL_JET]: { label: 'Small Jets', icon: '🛩️', color: '#00c896' },
-  [AircraftType.LIGHT_AIRCRAFT]: { label: 'Light Aircraft', icon: '🛩', color: '#64c864' },
-  [AircraftType.ROTARY_WING]: { label: 'Rotary Wing', icon: '🚁', color: '#ff9600' },
-  [AircraftType.MILITARY]: { label: 'Military', icon: '✈', color: '#ff3232' },
-  [AircraftType.UNKNOWN]: { label: 'Unknown', icon: '▲', color: '#969696' },
+const AIRCRAFT_TYPE_INFO: Record<
+  AircraftType,
+  { label: string; icon: string; color: string }
+> = {
+  [AircraftType.LARGE_JET]: {
+    label: "Large Jets",
+    icon: "✈️",
+    color: "#0078ff",
+  },
+  [AircraftType.SMALL_JET]: {
+    label: "Small Jets",
+    icon: "🛩️",
+    color: "#00c896",
+  },
+  [AircraftType.LIGHT_AIRCRAFT]: {
+    label: "Light Aircraft",
+    icon: "🛩",
+    color: "#64c864",
+  },
+  [AircraftType.ROTARY_WING]: {
+    label: "Rotary Wing",
+    icon: "🚁",
+    color: "#ff9600",
+  },
+  [AircraftType.MILITARY]: { label: "Military", icon: "✈", color: "#ff3232" },
+  [AircraftType.UNKNOWN]: { label: "Unknown", icon: "▲", color: "#969696" },
 };
 
 export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
@@ -37,12 +57,13 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
   showTrajectories,
   onToggleTrajectories,
   showFlightPaths,
-  onToggleFlightPaths
+  onToggleFlightPaths,
+  onClose,
 }) => {
   const handleChange = (key: keyof CollisionSettings, value: number) => {
     onSettingsChange({
       ...settings,
-      [key]: value
+      [key]: value,
     });
   };
 
@@ -50,13 +71,20 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
     <div className="collision-settings-panel">
       <div className="settings-header">
         <h2>Collision Settings</h2>
+        {onClose && (
+          <button className="close-button" onClick={onClose} title="Close">
+            ✕
+          </button>
+        )}
       </div>
 
       <div className="settings-content">
         <div className="setting-group">
           <label className="setting-label">
             <span className="label-text">Max Horizontal Sep (NM):</span>
-            <span className="label-value">{settings.maxHorizontalSeparation}</span>
+            <span className="label-value">
+              {settings.maxHorizontalSeparation}
+            </span>
           </label>
           <input
             type="range"
@@ -64,7 +92,12 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
             max="10"
             step="0.5"
             value={settings.maxHorizontalSeparation}
-            onChange={(e) => handleChange('maxHorizontalSeparation', parseFloat(e.target.value))}
+            onChange={(e) =>
+              handleChange(
+                "maxHorizontalSeparation",
+                parseFloat(e.target.value)
+              )
+            }
             className="setting-slider"
           />
           <div className="slider-markers">
@@ -77,7 +110,9 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
         <div className="setting-group">
           <label className="setting-label">
             <span className="label-text">Max Vertical Sep (ft):</span>
-            <span className="label-value">{settings.maxVerticalSeparation}</span>
+            <span className="label-value">
+              {settings.maxVerticalSeparation}
+            </span>
           </label>
           <input
             type="range"
@@ -85,7 +120,9 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
             max="2000"
             step="100"
             value={settings.maxVerticalSeparation}
-            onChange={(e) => handleChange('maxVerticalSeparation', parseFloat(e.target.value))}
+            onChange={(e) =>
+              handleChange("maxVerticalSeparation", parseFloat(e.target.value))
+            }
             className="setting-slider"
           />
           <div className="slider-markers">
@@ -106,7 +143,9 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
             max="45"
             step="5"
             value={settings.coneHalfAngle}
-            onChange={(e) => handleChange('coneHalfAngle', parseFloat(e.target.value))}
+            onChange={(e) =>
+              handleChange("coneHalfAngle", parseFloat(e.target.value))
+            }
             className="setting-slider"
           />
           <div className="slider-markers">
@@ -127,7 +166,9 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
             max="300"
             step="30"
             value={settings.predictionHorizon}
-            onChange={(e) => handleChange('predictionHorizon', parseFloat(e.target.value))}
+            onChange={(e) =>
+              handleChange("predictionHorizon", parseFloat(e.target.value))
+            }
             className="setting-slider"
           />
           <div className="slider-markers">
@@ -148,7 +189,9 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
             max="1000"
             step="50"
             value={settings.distanceSensitivity}
-            onChange={(e) => handleChange('distanceSensitivity', parseFloat(e.target.value))}
+            onChange={(e) =>
+              handleChange("distanceSensitivity", parseFloat(e.target.value))
+            }
             className="setting-slider"
           />
           <div className="slider-markers">
@@ -169,7 +212,9 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
             max="300"
             step="10"
             value={settings.timeSensitivity}
-            onChange={(e) => handleChange('timeSensitivity', parseFloat(e.target.value))}
+            onChange={(e) =>
+              handleChange("timeSensitivity", parseFloat(e.target.value))
+            }
             className="setting-slider"
           />
           <div className="slider-markers">
@@ -241,11 +286,15 @@ export const CollisionSettingsPanel: React.FC<CollisionSettingsPanelProps> = ({
               return (
                 <button
                   key={type}
-                  className={`aircraft-type-btn ${isSelected ? 'active' : ''}`}
+                  className={`aircraft-type-btn ${isSelected ? "active" : ""}`}
                   onClick={() => onTypeToggle(type as AircraftType)}
                   style={{
-                    borderColor: isSelected ? info.color : 'rgba(255, 255, 255, 0.2)',
-                    backgroundColor: isSelected ? `${info.color}22` : 'rgba(255, 255, 255, 0.05)'
+                    borderColor: isSelected
+                      ? info.color
+                      : "rgba(255, 255, 255, 0.2)",
+                    backgroundColor: isSelected
+                      ? `${info.color}22`
+                      : "rgba(255, 255, 255, 0.05)",
                   }}
                 >
                   <span className="type-icon">{info.icon}</span>

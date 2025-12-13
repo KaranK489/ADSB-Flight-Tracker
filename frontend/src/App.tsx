@@ -68,6 +68,8 @@ function App() {
     }
   );
   const [isReplayMode, setIsReplayMode] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isRecordingOpen, setIsRecordingOpen] = useState(false);
 
   // Check Mapbox token on mount (before checking backend)
   useEffect(() => {
@@ -410,30 +412,59 @@ function App() {
           onAircraftSelect={handleAircraftSelect}
         />
 
+        <div className="top-right-controls">
+          <button
+            className="control-button settings-button"
+            onClick={() => {
+              setIsSettingsOpen(!isSettingsOpen);
+              if (isSettingsOpen) setIsRecordingOpen(false);
+            }}
+            title="Settings"
+          >
+            ⚙️
+          </button>
+          <button
+            className="control-button recording-button"
+            onClick={() => {
+              setIsRecordingOpen(!isRecordingOpen);
+              if (isRecordingOpen) setIsSettingsOpen(false);
+            }}
+            title="Session Recording"
+          >
+            ⏺
+          </button>
+        </div>
+
         <CollisionWarningsPanel
           warnings={collisionWarnings}
           onSelectWarning={setSelectedWarning}
           selectedWarning={selectedWarning}
         />
 
-        <CollisionSettingsPanel
-          settings={collisionSettings}
-          onSettingsChange={setCollisionSettings}
-          selectedTypes={selectedTypes}
-          onTypeToggle={handleTypeToggle}
-          aircraftCount={filteredAircraft.length}
-          showLabels={showLabels}
-          onToggleLabels={() => setShowLabels(!showLabels)}
-          showTrajectories={showTrajectories}
-          onToggleTrajectories={() => setShowTrajectories(!showTrajectories)}
-          showFlightPaths={showFlightPaths}
-          onToggleFlightPaths={() => setShowFlightPaths(!showFlightPaths)}
-        />
+        {isSettingsOpen && (
+          <CollisionSettingsPanel
+            settings={collisionSettings}
+            onSettingsChange={setCollisionSettings}
+            selectedTypes={selectedTypes}
+            onTypeToggle={handleTypeToggle}
+            aircraftCount={filteredAircraft.length}
+            showLabels={showLabels}
+            onToggleLabels={() => setShowLabels(!showLabels)}
+            showTrajectories={showTrajectories}
+            onToggleTrajectories={() => setShowTrajectories(!showTrajectories)}
+            showFlightPaths={showFlightPaths}
+            onToggleFlightPaths={() => setShowFlightPaths(!showFlightPaths)}
+            onClose={() => setIsSettingsOpen(false)}
+          />
+        )}
 
-        <RecordingPanel
-          onLoadSession={handleLoadSession}
-          isReplayMode={isReplayMode}
-        />
+        {isRecordingOpen && (
+          <RecordingPanel
+            onLoadSession={handleLoadSession}
+            isReplayMode={isReplayMode}
+            onClose={() => setIsRecordingOpen(false)}
+          />
+        )}
 
         {isReplayMode && <PlaybackControls onExit={handleExitReplay} />}
 

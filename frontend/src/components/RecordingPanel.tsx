@@ -1,20 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import { sessionRecorder, RecordedSession } from '../utils/sessionRecorder';
-import { sessionPlayer } from '../utils/sessionPlayer';
-import '../styles/RecordingPanel.css';
+import React, { useState, useEffect } from "react";
+import { sessionRecorder, RecordedSession } from "../utils/sessionRecorder";
+import { sessionPlayer } from "../utils/sessionPlayer";
+import "../styles/RecordingPanel.css";
 
 interface RecordingPanelProps {
   onLoadSession: (session: RecordedSession | null) => void;
   isReplayMode: boolean;
+  onClose?: () => void;
 }
 
-export const RecordingPanel: React.FC<RecordingPanelProps> = ({ onLoadSession, isReplayMode }) => {
+export const RecordingPanel: React.FC<RecordingPanelProps> = ({
+  onLoadSession,
+  isReplayMode,
+  onClose,
+}) => {
   const [isRecording, setIsRecording] = useState(false);
   const [snapshotCount, setSnapshotCount] = useState(0);
   const [sessions, setSessions] = useState<RecordedSession[]>([]);
-  const [showSessions, setShowSessions] = useState(false);
-  const [sessionName, setSessionName] = useState('');
-  const [isCollapsed, setIsCollapsed] = useState(true);
+  const [sessionName, setSessionName] = useState("");
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -36,7 +39,7 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({ onLoadSession, i
   const handleStartRecording = () => {
     const name = sessionName.trim() || `Session ${new Date().toLocaleString()}`;
     sessionRecorder.startRecording(name);
-    setSessionName('');
+    setSessionName("");
   };
 
   const handleStopRecording = async () => {
@@ -47,29 +50,36 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({ onLoadSession, i
   const handlePlaySession = async (session: RecordedSession) => {
     sessionPlayer.loadSession(session);
     onLoadSession(session);
-    setShowSessions(false);
   };
 
-  const handleDeleteSession = async (sessionId: string, e: React.MouseEvent) => {
+  const handleDeleteSession = async (
+    sessionId: string,
+    e: React.MouseEvent
+  ) => {
     e.stopPropagation();
-    if (confirm('Delete this session?')) {
+    if (confirm("Delete this session?")) {
       await sessionRecorder.deleteSession(sessionId);
       await loadSessions();
     }
   };
 
-  const handleExportSession = async (session: RecordedSession, e: React.MouseEvent) => {
+  const handleExportSession = async (
+    session: RecordedSession,
+    e: React.MouseEvent
+  ) => {
     e.stopPropagation();
     const blob = await sessionRecorder.exportSession(session.id);
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
-    a.download = `${session.name.replace(/[^a-z0-9]/gi, '_')}.json`;
+    a.download = `${session.name.replace(/[^a-z0-9]/gi, "_")}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const handleImportSession = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportSession = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -78,10 +88,10 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({ onLoadSession, i
       await loadSessions();
       alert(`Session "${session.name}" imported successfully!`);
     } catch (error) {
-      alert('Failed to import session. Invalid file format.');
+      alert("Failed to import session. Invalid file format.");
     }
-    
-    e.target.value = '';
+
+    e.target.value = "";
   };
 
   const formatDuration = (ms: number): string => {
@@ -99,118 +109,108 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({ onLoadSession, i
   };
 
   return (
-    <div className={`recording-panel ${isCollapsed ? 'collapsed' : ''}`}>
-      <div className="recording-header" onClick={() => setIsCollapsed(!isCollapsed)}>
+    <div className="recording-panel">
+      <div className="recording-header">
         <h3>Session Recording</h3>
-        <button className="collapse-btn" title={isCollapsed ? 'Expand' : 'Collapse'}>
-          {isCollapsed ? '▼' : '▲'}
-        </button>
+        {onClose && (
+          <button className="close-button" onClick={onClose} title="Close">
+            ✕
+          </button>
+        )}
       </div>
 
-      {!isCollapsed && (
-        <>
-          {!isReplayMode && (
-            <div className="recording-controls">
-              {!isRecording ? (
-                <div className="start-recording">
-                  <input
-                    type="text"
-                    placeholder="Session name (optional)"
-                    value={sessionName}
-                    onChange={(e) => setSessionName(e.target.value)}
-                    className="session-name-input"
-                    maxLength={50}
-                  />
-                  <button onClick={handleStartRecording} className="btn btn-record">
-                    ⏺ Start Recording
-                  </button>
-                </div>
-              ) : (
-                <div className="recording-status">
-                  <div className="recording-indicator">
-                    <span className="recording-dot"></span>
-                    <span>Recording...</span>
-                  </div>
-                  <div className="snapshot-count">{snapshotCount} snapshots</div>
-                  <button onClick={handleStopRecording} className="btn btn-stop">
-                    ⏹ Stop Recording
-                  </button>
-                </div>
-              )}
+      {!isReplayMode && (
+        <div className="recording-controls">
+          {!isRecording ? (
+            <div className="start-recording">
+              <input
+                type="text"
+                placeholder="Session name (optional)"
+                value={sessionName}
+                onChange={(e) => setSessionName(e.target.value)}
+                className="session-name-input"
+                maxLength={50}
+              />
+              <button onClick={handleStartRecording} className="btn btn-record">
+                ⏺ Start Recording
+              </button>
+            </div>
+          ) : (
+            <div className="recording-status">
+              <div className="recording-indicator">
+                <span className="recording-dot"></span>
+                <span>Recording...</span>
+              </div>
+              <div className="snapshot-count">{snapshotCount} snapshots</div>
+              <button onClick={handleStopRecording} className="btn btn-stop">
+                ⏹ Stop Recording
+              </button>
             </div>
           )}
-
-          <div className="sessions-section">
-            <button 
-              onClick={() => setShowSessions(!showSessions)} 
-              className="btn btn-sessions"
-            >
-            Saved Sessions ({sessions.length})
-            </button>
-
-            {showSessions && (
-              <div className="sessions-list">
-                {sessions.length === 0 ? (
-                  <div className="no-sessions">
-                    <p>No recorded sessions yet</p>
-                    <p className="subtext">Start recording to save traffic data</p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="import-section">
-                      <label className="btn btn-import">
-                        Import Session
-                        <input
-                          type="file"
-                          accept=".json"
-                          onChange={handleImportSession}
-                          style={{ display: 'none' }}
-                        />
-                      </label>
-                    </div>
-                    
-                    {sessions.map((session) => (
-                      <div
-                        key={session.id}
-                        className="session-card"
-                        onClick={() => handlePlaySession(session)}
-                      >
-                        <div className="session-info">
-                          <div className="session-name">{session.name}</div>
-                          <div className="session-meta">
-                            <span>🕒 {formatDuration(session.duration)}</span>
-                            <span>📊 {session.snapshotCount} snapshots</span>
-                            <span>✈️ {session.aircraftCount} aircraft</span>
-                          </div>
-                          <div className="session-date">
-                            {new Date(session.startTime).toLocaleString()}
-                          </div>
-                        </div>
-                        <div className="session-actions">
-                          <button
-                            onClick={(e) => handleExportSession(session, e)}
-                            className="btn-icon"
-                            title="Export"
-                          >
-                            💾
-                          </button>
-                          <button
-                            onClick={(e) => handleDeleteSession(session.id, e)}
-                            className="btn-icon"
-                            title="Delete"
-                          >
-                            🗑️
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </>
+        </div>
       )}
+
+      <div className="sessions-section">
+        <h4 className="sessions-title">Saved Sessions ({sessions.length})</h4>
+        <div className="sessions-list">
+          {sessions.length === 0 ? (
+            <div className="no-sessions">
+              <p>No recorded sessions yet</p>
+              <p className="subtext">Start recording to save traffic data</p>
+            </div>
+          ) : (
+            <>
+              <div className="import-section">
+                <label className="btn btn-import">
+                  Import Session
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={handleImportSession}
+                    style={{ display: "none" }}
+                  />
+                </label>
+              </div>
+
+              {sessions.map((session) => (
+                <div
+                  key={session.id}
+                  className="session-card"
+                  onClick={() => handlePlaySession(session)}
+                >
+                  <div className="session-info">
+                    <div className="session-name">{session.name}</div>
+                    <div className="session-meta">
+                      <span>🕒 {formatDuration(session.duration)}</span>
+                      <span>📊 {session.snapshotCount} snapshots</span>
+                      <span>✈️ {session.aircraftCount} aircraft</span>
+                    </div>
+                    <div className="session-date">
+                      {new Date(session.startTime).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="session-actions">
+                    <button
+                      onClick={(e) => handleExportSession(session, e)}
+                      className="btn-icon"
+                      title="Export"
+                    >
+                      💾
+                    </button>
+                    <button
+                      onClick={(e) => handleDeleteSession(session.id, e)}
+                      className="btn-icon"
+                      title="Delete"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
