@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import './App.css'
 import MapView from './components/MapView'
 import CollisionWarningsPanel from './components/CollisionWarningsPanel'
@@ -7,16 +7,26 @@ import { RecordingPanel } from './components/RecordingPanel'
 import { PlaybackControls } from './components/PlaybackControls'
 import { Aircraft, AircraftType } from './types/aircraft'
 import { classifyAircraftType } from './utils/aircraftUtils'
-import { 
-  detectCollisions, 
-  CollisionWarning, 
-  CollisionSettings 
+import {
+  detectCollisions,
+  CollisionWarning,
+  CollisionSettings
 } from './utils/collisionDetection'
 import { sessionRecorder, RecordedSession } from './utils/sessionRecorder'
 import { sessionPlayer } from './utils/sessionPlayer'
+import { fetchAircraftFromBackend } from './utils/apiUtils'
 
 // Mapbox token NEED TO ADD
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || 'pk.eyJ1IjoiZXhhbXBsZSIsImEiOiJjbGV4YW1wbGUifQ.example';
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
+
+// Default bounds for fetching aircraft (Chicago area - matches backend defaults)
+const DEFAULT_FETCH_BOUNDS = {
+  minLat: 41.0,
+  maxLat: 43.0,
+  minLon: -88.5,
+  maxLon: -86.5
+};
 
 function App() {
   const [aircraft, setAircraft] = useState<Aircraft[]>([]);
@@ -38,18 +48,39 @@ function App() {
   const [collisionWarnings, setCollisionWarnings] = useState<CollisionWarning[]>([]);
   const [selectedWarning, setSelectedWarning] = useState<CollisionWarning | null>(null);
   const [collisionSettings, setCollisionSettings] = useState<CollisionSettings>({
-    maxHorizontalSeparation: 2000, 
-    maxVerticalSeparation: 1000, 
-    predictionHorizon: 60, 
+    maxHorizontalSeparation: 2000,
+    maxVerticalSeparation: 1000,
+    predictionHorizon: 60,
     coneHalfAngle: 15,
     distanceSensitivity: 500,
-    timeSensitivity: 120 
+    timeSensitivity: 120
   });
   const [isReplayMode, setIsReplayMode] = useState(false);
+  const aircraftRef = useRef<Aircraft[]>([]);
 
   // Initialize IndexedDB on mount
   useEffect(() => {
     sessionRecorder.initDB().catch(console.error);
+  }, []);
+
+  const updateFlightPaths = useCallback((aircraftData: Aircraft[]) => {
+    setFlightPaths(prev => {
+      const updated = new Map(prev);
+
+      aircraftData.forEach(ac => {
+        const existingPath = updated.get(ac.icao24) || [];
+        const newPoint: number[] = [
+          ac.position.longitude,
+          ac.position.latitude,
+          ac.position.altitude
+        ];
+
+        const updatedPath = [...existingPath, newPoint].slice(-50);
+        updated.set(ac.icao24, updatedPath);
+      });
+
+      return updated;
+    });
   }, []);
 
   useEffect(() => {
@@ -58,57 +89,60 @@ function App() {
 
     const fetchAircraftData = async () => {
       try {
-        // TODO: Replace with actual backend API call
-        // const response = await fetch('http://localhost:8000/api/aircraft');
-        // const data = await response.json();
-        
-        // Demo data for testing
-        const demoAircraft: Aircraft[] = generateDemoAircraft(20);
-        setAircraft(demoAircraft);
-        
-        // Update flight paths
-        updateFlightPaths(demoAircraft);
+        // Fetch live aircraft data from backend
+        const liveAircraft = await fetchAircraftFromBackend(BACKEND_URL, DEFAULT_FETCH_BOUNDS);
 
-        // Detect collisions
-        const warnings = detectCollisions(demoAircraft, collisionSettings);
-        setCollisionWarnings(warnings);
+        if (liveAircraft.length > 0) {
+          aircraftRef.current = liveAircraft; // Keep ref in sync
+          setAircraft(liveAircraft);
 
-        // Record snapshot if recording
-        const recordingStatus = sessionRecorder.getRecordingStatus();
-        if (recordingStatus.isRecording) {
-          sessionRecorder.recordSnapshot(demoAircraft, warnings);
+          // Update flight paths
+          updateFlightPaths(liveAircraft);
+
+          // Detect collisions using API data
+          const warnings = detectCollisions(liveAircraft, collisionSettings);
+          setCollisionWarnings(warnings);
+
+          // Record snapshot if recording
+          const recordingStatus = sessionRecorder.getRecordingStatus();
+          if (recordingStatus.isRecording) {
+            sessionRecorder.recordSnapshot(liveAircraft, warnings);
+          }
+        } else {
+          console.warn('No aircraft data received from backend');
         }
       } catch (error) {
-        console.error('Error fetching aircraft data:', error);
+        console.error('Error fetching aircraft data from backend:', error);
+        // Fallback to demo data if backend fails
+        try {
+          const demoAircraft: Aircraft[] = generateDemoAircraft(20);
+          aircraftRef.current = demoAircraft; // Keep ref in sync
+          setAircraft(demoAircraft);
+          updateFlightPaths(demoAircraft);
+          const warnings = detectCollisions(demoAircraft, collisionSettings);
+          setCollisionWarnings(warnings);
+        } catch (fallbackError) {
+          console.error('Error generating fallback demo data:', fallbackError);
+        }
       }
     };
 
     fetchAircraftData();
 
+    // Fetch every 5 seconds (OpenSky API rate limit friendly)
     const interval = setInterval(fetchAircraftData, 5000);
 
     return () => clearInterval(interval);
-  }, [collisionSettings, isReplayMode]);
+  }, [collisionSettings, isReplayMode, updateFlightPaths]);
 
-  const updateFlightPaths = (aircraftData: Aircraft[]) => {
-    setFlightPaths(prev => {
-      const updated = new Map(prev);
-      
-      aircraftData.forEach(ac => {
-        const existingPath = updated.get(ac.icao24) || [];
-        const newPoint: number[] = [
-          ac.position.longitude,
-          ac.position.latitude,
-          ac.position.altitude
-        ];
-        
-        const updatedPath = [...existingPath, newPoint].slice(-50);
-        updated.set(ac.icao24, updatedPath);
-      });
-      
-      return updated;
-    });
-  };
+  // Immediately recalculate warnings when collision settings change
+  useEffect(() => {
+    if (isReplayMode || aircraftRef.current.length === 0) return;
+
+    // Recalculate collisions immediately when settings change using current API data
+    const warnings = detectCollisions(aircraftRef.current, collisionSettings);
+    setCollisionWarnings(warnings);
+  }, [collisionSettings, isReplayMode]);
 
   const handleTypeToggle = useCallback((type: AircraftType) => {
     setSelectedTypes(prev => {
@@ -130,23 +164,25 @@ function App() {
     if (session) {
       setIsReplayMode(true);
       sessionPlayer.loadSession(session);
-      
+
       // Set up playback callback
       sessionPlayer.onSnapshot((replayAircraft, replayWarnings) => {
+        aircraftRef.current = replayAircraft;
         setAircraft(replayAircraft);
         setCollisionWarnings(replayWarnings);
         updateFlightPaths(replayAircraft);
       });
-      
+
       // Play first snapshot immediately
       sessionPlayer.play();
     }
-  }, []);
+  }, [updateFlightPaths]);
 
   const handleExitReplay = useCallback(() => {
     sessionPlayer.stop();
     sessionPlayer.unload();
     setIsReplayMode(false);
+    aircraftRef.current = [];
     setAircraft([]);
     setFlightPaths(new Map());
     setCollisionWarnings([]);
@@ -154,13 +190,24 @@ function App() {
 
   const filteredAircraft = aircraft.filter(ac => selectedTypes.has(ac.type));
 
+  // Compute highlighted aircraft IDs from selected warning
+  const highlightedAircraft = useMemo(() => {
+    if (selectedWarning) {
+      return new Set([
+        selectedWarning.aircraft1.icao24,
+        selectedWarning.aircraft2.icao24
+      ]);
+    }
+    return new Set<string>();
+  }, [selectedWarning]);
+
   return (
     <div className="app">
       <header className="app-header">
         <h1>Real-Time Aircraft Tracking</h1>
         <p className="subtitle">ADS-B Live Visualization with Flight Path Prediction</p>
       </header>
-      
+
       <main className="app-main">
         <MapView
           aircraft={filteredAircraft}
@@ -171,8 +218,9 @@ function App() {
           showFlightPaths={showFlightPaths}
           mapboxToken={MAPBOX_TOKEN}
           onAircraftSelect={handleAircraftSelect}
+          highlightedAircraft={highlightedAircraft}
         />
-        
+
         <CollisionWarningsPanel
           warnings={collisionWarnings}
           onSelectWarning={setSelectedWarning}
@@ -193,7 +241,7 @@ function App() {
           onToggleFlightPaths={() => setShowFlightPaths(!showFlightPaths)}
         />
 
-        <RecordingPanel 
+        <RecordingPanel
           onLoadSession={handleLoadSession}
           isReplayMode={isReplayMode}
         />
@@ -204,7 +252,7 @@ function App() {
 
         {selectedAircraft && (
           <div className="aircraft-info-panel">
-            <button 
+            <button
               className="close-btn"
               onClick={() => setSelectedAircraft(null)}
             >
@@ -258,12 +306,12 @@ function App() {
 function generateDemoAircraft(count: number): Aircraft[] {
   const aircraft: Aircraft[] = [];
   const types = [1, 2, 3, 4, 5, 6, 7];
-  
+
   for (let i = 0; i < count; i++) {
     const lat = 35 + Math.random() * 10;
     const lon = -105 + Math.random() * 10;
     const category = types[Math.floor(Math.random() * types.length)];
-    
+
     aircraft.push({
       icao24: `demo${i.toString().padStart(3, '0')}`,
       callsign: `FLT${Math.floor(Math.random() * 9999)}`,
@@ -281,7 +329,7 @@ function generateDemoAircraft(count: number): Aircraft[] {
       category
     });
   }
-  
+
   return aircraft;
 }
 

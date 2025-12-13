@@ -21,6 +21,7 @@ interface MapViewProps {
   showFlightPaths: boolean;
   mapboxToken: string;
   onAircraftSelect?: (aircraft: Aircraft | null) => void;
+  highlightedAircraft?: Set<string>;
 }
 
 const INITIAL_VIEW_STATE: MapViewState = {
@@ -39,7 +40,8 @@ export const MapView: React.FC<MapViewProps> = ({
   showTrajectories,
   showFlightPaths,
   mapboxToken,
-  onAircraftSelect
+  onAircraftSelect,
+  highlightedAircraft = new Set()
 }) => {
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW_STATE);
   const [selectedAircraft, setSelectedAircraft] = useState<string | null>(null);
@@ -119,11 +121,11 @@ export const MapView: React.FC<MapViewProps> = ({
     }
     
     layerList.push(
-      createAircraftLayer(visibleAircraft, selectedAircraft, handleAircraftClick)
+      createAircraftLayer(visibleAircraft, selectedAircraft, highlightedAircraft, handleAircraftClick)
     );
     
     if (showLabels) {
-      layerList.push(createLabelLayer(visibleAircraft, showLabels, selectedAircraft));
+      layerList.push(createLabelLayer(visibleAircraft, showLabels, selectedAircraft, highlightedAircraft));
     }
     
     return layerList;
@@ -132,6 +134,7 @@ export const MapView: React.FC<MapViewProps> = ({
     flightPaths,
     trajectories,
     selectedAircraft,
+    highlightedAircraft,
     showLabels,
     showTrajectories,
     showFlightPaths,

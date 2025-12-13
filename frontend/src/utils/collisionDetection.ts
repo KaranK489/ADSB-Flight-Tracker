@@ -69,26 +69,46 @@ function predictPosition(aircraft: Aircraft, timeSeconds: number): Position {
 export function calculateCPA(
   aircraft1: Aircraft,
   aircraft2: Aircraft,
-  timeHorizon: number = 300
+  timeHorizon: number = 300,
+  coneHalfAngle: number = 15
 ): { time: number; distance: number; horizontalDistance: number; verticalDistance: number } {
   let minDistance = Infinity;
   let minTime = 0;
   let minHorizontal = 0;
   let minVertical = 0;
 
-  for (let t = 0; t <= timeHorizon; t += 10) {
-    const pos1 = predictPosition(aircraft1, t);
-    const pos2 = predictPosition(aircraft2, t);
+  // Account for trajectory uncertainty using cone half angle
+  // Calculate worst-case scenario by considering heading variations
+  const headingVariations = coneHalfAngle > 0 
+    ? [-coneHalfAngle, 0, coneHalfAngle] 
+    : [0];
 
-    const horizontalDist = haversineDistance(pos1, pos2);
-    const verticalDist = Math.abs(pos1.altitude - pos2.altitude);
-    const totalDist = Math.sqrt(horizontalDist * horizontalDist + verticalDist * verticalDist);
+  for (const headingVar1 of headingVariations) {
+    for (const headingVar2 of headingVariations) {
+      const modAircraft1 = {
+        ...aircraft1,
+        heading: ((aircraft1.heading + headingVar1) % 360 + 360) % 360
+      };
+      const modAircraft2 = {
+        ...aircraft2,
+        heading: ((aircraft2.heading + headingVar2) % 360 + 360) % 360
+      };
 
-    if (totalDist < minDistance) {
-      minDistance = totalDist;
-      minTime = t;
-      minHorizontal = horizontalDist;
-      minVertical = verticalDist;
+      for (let t = 0; t <= timeHorizon; t += 10) {
+        const pos1 = predictPosition(modAircraft1, t);
+        const pos2 = predictPosition(modAircraft2, t);
+
+        const horizontalDist = haversineDistance(pos1, pos2);
+        const verticalDist = Math.abs(pos1.altitude - pos2.altitude);
+        const totalDist = Math.sqrt(horizontalDist * horizontalDist + verticalDist * verticalDist);
+
+        if (totalDist < minDistance) {
+          minDistance = totalDist;
+          minTime = t;
+          minHorizontal = horizontalDist;
+          minVertical = verticalDist;
+        }
+      }
     }
   }
 
@@ -104,19 +124,29 @@ export function calculateCPA(
 function calculateRisk(
   horizontalSep: number,
   verticalSep: number,
+  timeToCPA: number,
   settings: CollisionSettings
 ): number {
   const maxHorizontalMeters = settings.maxHorizontalSeparation * NM_TO_METERS;
   const maxVerticalMeters = settings.maxVerticalSeparation * FT_TO_METERS;
 
+  // Calculate horizontal and vertical risk based on separation
   const horizontalRisk = Math.max(0, 1 - horizontalSep / maxHorizontalMeters);
   const verticalRisk = Math.max(0, 1 - verticalSep / maxVerticalMeters);
 
+  // Combined risk (worst case)
   const combinedRisk = Math.min(horizontalRisk, verticalRisk);
 
-  const sensitivityFactor = Math.exp(-((1 - combinedRisk) * settings.distanceSensitivity) / 1000);
+  // Distance sensitivity factor (exponential decay)
+  const distanceSensitivityFactor = Math.exp(-((1 - combinedRisk) * settings.distanceSensitivity) / 1000);
 
-  return Math.min(100, combinedRisk * 100 * (1 + sensitivityFactor));
+  const normalizedTime = Math.max(0, Math.min(1, timeToCPA / settings.predictionHorizon));
+  const timeRisk = 1 - normalizedTime; // Closer to 0 = higher risk
+  const timeSensitivityFactor = Math.exp(-(timeRisk * settings.timeSensitivity) / settings.predictionHorizon);
+
+  const finalRisk = combinedRisk * 100 * (1 + distanceSensitivityFactor) * (1 + timeSensitivityFactor * 0.5);
+
+  return Math.min(100, finalRisk);
 }
 
 
@@ -133,7 +163,7 @@ export function detectCollisions(
       const a1 = airborneAircraft[i];
       const a2 = airborneAircraft[j];
 
-      const cpa = calculateCPA(a1, a2, settings.predictionHorizon);
+      const cpa = calculateCPA(a1, a2, settings.predictionHorizon, settings.coneHalfAngle);
 
       const horizontalNM = cpa.horizontalDistance / NM_TO_METERS;
       const verticalFt = cpa.verticalDistance / FT_TO_METERS;
@@ -143,8 +173,9 @@ export function detectCollisions(
         verticalFt <= settings.maxVerticalSeparation
       ) {
         const risk = calculateRisk(
-          cpa.horizontalDistance,
-          cpa.verticalDistance,
+          cpa.horizontalDistance, 
+          cpa.verticalDistance,    
+          cpa.time,                
           settings
         );
 

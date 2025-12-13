@@ -6,6 +6,7 @@ import { trajectoryToPath } from '../utils/trajectoryUtils';
 export function createAircraftLayer(
   aircraft: Aircraft[],
   selectedAircraft: string | null = null,
+  highlightedAircraft: Set<string> = new Set(),
   onClick?: (info: any) => void
 ) {
   return new ScatterplotLayer({
@@ -28,25 +29,43 @@ export function createAircraftLayer(
     
     getRadius: (d: Aircraft) => {
       const baseSize = getAircraftSize(d.type);
+      if (highlightedAircraft.has(d.icao24)) {
+        return baseSize * 2.0; // Larger for collision warnings
+      }
       return d.icao24 === selectedAircraft ? baseSize * 1.5 : baseSize;
     },
     
     getFillColor: (d: Aircraft) => {
       const color = getAircraftColor(d.type);
+      if (highlightedAircraft.has(d.icao24)) {
+        return [255, 0, 0, 255];
+      }
       return d.icao24 === selectedAircraft 
-        ? [255, 255, 0, 255] // Yellow for selected
+        ? [255, 255, 0, 255]
         : [...color, 200];
     },
     
-    getLineColor: (d: Aircraft) => 
-      d.icao24 === selectedAircraft ? [255, 255, 0] : [255, 255, 255],
+    getLineColor: (d: Aircraft) => {
+      if (highlightedAircraft.has(d.icao24)) {
+        return [255, 0, 0];
+      }
+      return d.icao24 === selectedAircraft ? [255, 255, 0] : [255, 255, 255];
+    },
+    
+    getLineWidth: (d: Aircraft) => {
+      if (highlightedAircraft.has(d.icao24)) {
+        return 3;
+      }
+      return d.icao24 === selectedAircraft ? 2 : 1;
+    },
     
     onClick: onClick,
     
     updateTriggers: {
       getPosition: aircraft.map(a => `${a.icao24}-${a.position.longitude}-${a.position.latitude}`),
-      getRadius: selectedAircraft,
-      getFillColor: [aircraft.map(a => a.type), selectedAircraft],
+      getRadius: [selectedAircraft, Array.from(highlightedAircraft).join(',')],
+      getFillColor: [aircraft.map(a => a.type), selectedAircraft, Array.from(highlightedAircraft).join(',')],
+      getLineColor: [selectedAircraft, Array.from(highlightedAircraft).join(',')],
     }
   });
 }
@@ -150,7 +169,8 @@ export function createFlightPathLayer(
 export function createLabelLayer(
   aircraft: Aircraft[],
   visible: boolean = true,
-  selectedAircraft: string | null = null
+  selectedAircraft: string | null = null,
+  highlightedAircraft: Set<string> = new Set()
 ) {
   return new TextLayer({
     id: 'label-layer',
@@ -170,11 +190,19 @@ export function createLabelLayer(
       return `${callsign}\nFL${altitude}`;
     },
     
-    getSize: (d: Aircraft) => 
-      d.icao24 === selectedAircraft ? 14 : 11,
+    getSize: (d: Aircraft) => {
+      if (highlightedAircraft.has(d.icao24)) {
+        return 16; // Larger for collision warnings
+      }
+      return d.icao24 === selectedAircraft ? 14 : 11;
+    },
     
-    getColor: (d: Aircraft) => 
-      d.icao24 === selectedAircraft ? [255, 255, 0, 255] : [255, 255, 255, 200],
+    getColor: (d: Aircraft) => {
+      if (highlightedAircraft.has(d.icao24)) {
+        return [255, 0, 0, 255]; // Red for collision warnings
+      }
+      return d.icao24 === selectedAircraft ? [255, 255, 0, 255] : [255, 255, 255, 200];
+    },
     
     getAngle: 0,
     getTextAnchor: 'middle',
@@ -186,8 +214,8 @@ export function createLabelLayer(
     
     updateTriggers: {
       getText: aircraft.map(a => `${a.callsign}-${a.position.altitude}`),
-      getSize: selectedAircraft,
-      getColor: selectedAircraft,
+      getSize: [selectedAircraft, Array.from(highlightedAircraft).join(',')],
+      getColor: [selectedAircraft, Array.from(highlightedAircraft).join(',')],
     }
   });
 }
