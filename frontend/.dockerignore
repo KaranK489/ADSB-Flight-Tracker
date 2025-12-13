@@ -4,7 +4,6 @@ pnpm-debug.log
 dist
 .git
 .gitignore
-.env
 .env.local
 .env.*.local
 .DS_Store
