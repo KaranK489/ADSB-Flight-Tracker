@@ -15,13 +15,23 @@ import {
 import { sessionRecorder, RecordedSession } from "./utils/sessionRecorder";
 import { sessionPlayer } from "./utils/sessionPlayer";
 import { fetchAircraftFromBackend } from "./utils/apiUtils";
-import { validateMapboxToken } from "./utils/mapboxUtils";
+import {
+  validateMapboxToken,
+  calculateRadiusFromZoom,
+} from "./utils/mapboxUtils";
+import {
+  MAPBOX_CONFIG,
+  BACKEND_CONFIG,
+  COLLISION_DEFAULTS,
+  AIRCRAFT_TYPE_DEFAULTS,
+  DISPLAY_CONFIG,
+  MAP_CONFIG,
+} from "./config/constants";
 
-// Mapbox token NEED TO ADD
 const MAPBOX_TOKEN =
-  import.meta.env.VITE_MAPBOX_TOKEN ||
-  "pk.eyJ1IjoiZXhhbXBsZSIsImEiOiJjbGV4YW1wbGUifQ.example";
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
+  import.meta.env.VITE_MAPBOX_TOKEN || MAPBOX_CONFIG.DEFAULT_TOKEN;
+const BACKEND_URL =
+  import.meta.env.VITE_BACKEND_URL || BACKEND_CONFIG.DEFAULT_URL;
 
 function App() {
   const [mapboxError, setMapboxError] = useState<{ message: string } | null>(
@@ -37,14 +47,11 @@ function App() {
     new Map()
   );
   const [selectedTypes, setSelectedTypes] = useState<Set<AircraftType>>(
-    new Set([
-      AircraftType.LARGE_JET,
-      AircraftType.SMALL_JET,
-      AircraftType.LIGHT_AIRCRAFT,
-      AircraftType.ROTARY_WING,
-      AircraftType.MILITARY,
-      AircraftType.UNKNOWN,
-    ])
+    new Set(
+      AIRCRAFT_TYPE_DEFAULTS.map(
+        (type) => AircraftType[type as keyof typeof AircraftType]
+      )
+    )
   );
   const [showLabels, setShowLabels] = useState(true);
   const [showTrajectories, setShowTrajectories] = useState(true);
@@ -59,17 +66,27 @@ function App() {
     useState<CollisionWarning | null>(null);
   const [collisionSettings, setCollisionSettings] = useState<CollisionSettings>(
     {
-      maxHorizontalSeparation: 2000,
-      maxVerticalSeparation: 1000,
-      predictionHorizon: 60,
-      coneHalfAngle: 15,
-      distanceSensitivity: 500,
-      timeSensitivity: 120,
+      maxHorizontalSeparation: COLLISION_DEFAULTS.maxHorizontalSeparation,
+      maxVerticalSeparation: COLLISION_DEFAULTS.maxVerticalSeparation,
+      predictionHorizon: COLLISION_DEFAULTS.predictionHorizon,
+      coneHalfAngle: COLLISION_DEFAULTS.coneHalfAngle,
+      distanceSensitivity: COLLISION_DEFAULTS.distanceSensitivity,
+      timeSensitivity: COLLISION_DEFAULTS.timeSensitivity,
     }
   );
   const [isReplayMode, setIsReplayMode] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRecordingOpen, setIsRecordingOpen] = useState(false);
+  const [mapCenter, setMapCenter] = useState<{
+    latitude: number;
+    longitude: number;
+  }>(MAP_CONFIG.DEFAULT_CENTER);
+  const [mapRadius, setMapRadius] = useState<number>(
+    calculateRadiusFromZoom(
+      MAP_CONFIG.DEFAULT_ZOOM,
+      MAP_CONFIG.DEFAULT_CENTER.latitude
+    )
+  );
 
   // Check Mapbox token on mount (before checking backend)
   useEffect(() => {
@@ -115,10 +132,13 @@ function App() {
       try {
         // Try to fetch from backend with a timeout
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+        const timeoutId = setTimeout(
+          () => controller.abort(),
+          BACKEND_CONFIG.CONNECTION_TIMEOUT
+        );
 
         const response = await fetch(
-          `${BACKEND_URL}/api/aircraft?lamin=41.0&lamax=43.0&lomin=-88.5&lomax=-86.5`,
+          `${BACKEND_URL}/api/aircraft?lamin=${BACKEND_CONFIG.DEFAULT_BOUNDS.minLat}&lamax=${BACKEND_CONFIG.DEFAULT_BOUNDS.maxLat}&lomin=${BACKEND_CONFIG.DEFAULT_BOUNDS.minLon}&lomax=${BACKEND_CONFIG.DEFAULT_BOUNDS.maxLon}`,
           {
             signal: controller.signal,
             method: "GET",
@@ -139,7 +159,9 @@ function App() {
       } catch (error: any) {
         const errorMessage =
           error.name === "AbortError"
-            ? "Connection timeout - backend did not respond within 5 seconds"
+            ? `Connection timeout - backend did not respond within ${
+                BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+              } seconds`
             : error.message || "Failed to connect to backend";
 
         setIsCheckingConnection(false);
@@ -180,10 +202,13 @@ function App() {
 
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const timeoutId = setTimeout(
+        () => controller.abort(),
+        BACKEND_CONFIG.CONNECTION_TIMEOUT
+      );
 
       const response = await fetch(
-        `${BACKEND_URL}/api/aircraft?lamin=41.0&lamax=43.0&lomin=-88.5&lomax=-86.5`,
+        `${BACKEND_URL}/api/aircraft?lamin=${BACKEND_CONFIG.DEFAULT_BOUNDS.minLat}&lamax=${BACKEND_CONFIG.DEFAULT_BOUNDS.maxLat}&lomin=${BACKEND_CONFIG.DEFAULT_BOUNDS.minLon}&lomax=${BACKEND_CONFIG.DEFAULT_BOUNDS.maxLon}`,
         {
           signal: controller.signal,
           method: "GET",
@@ -203,7 +228,9 @@ function App() {
     } catch (error: any) {
       const errorMessage =
         error.name === "AbortError"
-          ? "Connection timeout - backend did not respond within 5 seconds"
+          ? `Connection timeout - backend did not respond within ${
+              BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+            } seconds`
           : error.message || "Failed to connect to backend";
 
       setIsCheckingConnection(false);
@@ -251,7 +278,12 @@ function App() {
 
     fetchAircraftData();
 
-    const interval = setInterval(fetchAircraftData, 5000);
+    const interval = setInterval(
+      fetchAircraftData,
+      import.meta.env.VITE_AIRCRAFT_UPDATE_INTERVAL
+        ? parseInt(import.meta.env.VITE_AIRCRAFT_UPDATE_INTERVAL)
+        : 5000
+    );
 
     return () => clearInterval(interval);
   }, [collisionSettings, isReplayMode, backendError, isCheckingConnection]);
@@ -268,7 +300,11 @@ function App() {
           ac.position.altitude,
         ];
 
-        const updatedPath = [...existingPath, newPoint].slice(-50);
+        const updatedPath = [...existingPath, newPoint].slice(
+          -import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS
+            ? parseInt(import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS)
+            : 50
+        );
         updated.set(ac.icao24, updatedPath);
       });
 
@@ -291,6 +327,14 @@ function App() {
   const handleAircraftSelect = useCallback((aircraft: Aircraft | null) => {
     setSelectedAircraft(aircraft);
   }, []);
+
+  const handleMapViewStateChange = useCallback(
+    (center: { latitude: number; longitude: number }, radius: number) => {
+      setMapCenter(center);
+      setMapRadius(radius);
+    },
+    []
+  );
 
   const handleLoadSession = useCallback((session: RecordedSession | null) => {
     if (session) {
@@ -391,13 +435,39 @@ function App() {
 
   const filteredAircraft = aircraft.filter((ac) => selectedTypes.has(ac.type));
 
+  const formatCoordinate = (value: number, isLatitude: boolean): string => {
+    const absValue = Math.abs(value);
+    const direction = isLatitude
+      ? value >= 0
+        ? "N"
+        : "S"
+      : value >= 0
+      ? "E"
+      : "W";
+    return `${absValue.toFixed(
+      DISPLAY_CONFIG.COORDINATE_DECIMAL_PLACES
+    )}°${direction}`;
+  };
+
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Real-Time Aircraft Tracking</h1>
-        <p className="subtitle">
-          ADS-B Live Visualization with Flight Path Prediction
-        </p>
+        <div className="app-header-content">
+          <div className="app-header-title">
+            <h1>Real-Time Aircraft Tracking</h1>
+            <p className="subtitle">
+              ADS-B Live Visualization with Flight Path Prediction
+            </p>
+          </div>
+          <div className="app-header-info">
+            <span className="map-info">
+              Center: {formatCoordinate(mapCenter.latitude, true)},{" "}
+              {formatCoordinate(mapCenter.longitude, false)} | Radius:{" "}
+              {mapRadius.toFixed(DISPLAY_CONFIG.RADIUS_DECIMAL_PLACES)}{" "}
+              {DISPLAY_CONFIG.RADIUS_UNIT}
+            </span>
+          </div>
+        </div>
       </header>
 
       <main className="app-main">
@@ -410,9 +480,16 @@ function App() {
           showFlightPaths={showFlightPaths}
           mapboxToken={MAPBOX_TOKEN}
           onAircraftSelect={handleAircraftSelect}
+          onViewStateChange={handleMapViewStateChange}
         />
 
-        <div className="top-right-controls">
+        <CollisionWarningsPanel
+          warnings={collisionWarnings}
+          onSelectWarning={setSelectedWarning}
+          selectedWarning={selectedWarning}
+        />
+
+        <div className="bottom-right-controls">
           <button
             className="control-button settings-button"
             onClick={() => {
@@ -434,12 +511,6 @@ function App() {
             ⏺
           </button>
         </div>
-
-        <CollisionWarningsPanel
-          warnings={collisionWarnings}
-          onSelectWarning={setSelectedWarning}
-          selectedWarning={selectedWarning}
-        />
 
         {isSettingsOpen && (
           <CollisionSettingsPanel

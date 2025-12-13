@@ -1,3 +1,28 @@
+import { MAPBOX_CONFIG } from "../config/constants";
+
+/**
+ * Calculates the approximate radius (in km) of the visible map area from zoom level
+ * @param zoom The zoom level (typically 0-20)
+ * @param latitude The latitude at the center (affects radius calculation)
+ * @returns The approximate radius in kilometers
+ */
+export function calculateRadiusFromZoom(
+  zoom: number,
+  latitude: number
+): number {
+  // At the equator, one degree of longitude is approximately 111 km
+  // The visible longitude range at a given zoom level
+  const lonRange = 360 / Math.pow(2, zoom);
+
+  // Convert longitude range to kilometers at the given latitude
+  // Longitude degrees get smaller as you move away from the equator
+  const lonRangeKm = lonRange * 111 * Math.cos((latitude * Math.PI) / 180);
+
+  // The radius is approximately half of the longitude range
+  // (assuming roughly square viewport)
+  return Math.abs(lonRangeKm / 2);
+}
+
 /**
  * Validates a Mapbox access token
  * @param token The Mapbox access token to validate
@@ -15,8 +40,7 @@ export async function validateMapboxToken(
   }
 
   // Check if it's the default example token
-  const defaultToken = "pk.eyJ1IjoiZXhhbXBsZSIsImEiOiJjbGV4YW1wbGUifQ.example";
-  if (token === defaultToken || token.includes("example")) {
+  if (token === MAPBOX_CONFIG.DEFAULT_TOKEN || token.includes("example")) {
     return {
       isValid: false,
       error:

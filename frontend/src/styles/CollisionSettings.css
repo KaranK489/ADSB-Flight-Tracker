@@ -1,9 +1,9 @@
 .collision-settings-panel {
   position: absolute;
-  top: 74px;
+  bottom: 84px;
   right: 20px;
   width: 320px;
-  max-height: calc(100vh - 94px);
+  max-height: calc(100vh - 120px);
   background: rgba(20, 20, 20, 0.95);
   border-radius: 12px;
   box-shadow: 0 4px 30px rgba(0, 0, 0, 0.7);
@@ -288,5 +288,6 @@
     width: calc(100vw - 40px);
     right: 20px;
     left: auto;
+    bottom: 84px;
   }
 }

@@ -16,6 +16,8 @@ import {
 import { isInBounds, filterAircraft } from "../utils/aircraftUtils";
 import { generateTrajectoryCone } from "../utils/trajectoryUtils";
 import { defaultTheme } from "../config/markerTheme";
+import { MAP_CONFIG } from "../config/constants";
+import { calculateRadiusFromZoom } from "../utils/mapboxUtils";
 
 interface MapViewProps {
   aircraft: Aircraft[];
@@ -27,14 +29,18 @@ interface MapViewProps {
   mapboxToken: string;
   onAircraftSelect?: (aircraft: Aircraft | null) => void;
   highlightedAircraft?: Set<string>;
+  onViewStateChange?: (
+    center: { latitude: number; longitude: number },
+    radius: number
+  ) => void;
 }
 
 const INITIAL_VIEW_STATE: MapViewState = {
-  longitude: -98.5795,
-  latitude: 39.8283,
-  zoom: 4,
-  pitch: 45,
-  bearing: 0,
+  longitude: MAP_CONFIG.DEFAULT_CENTER.longitude,
+  latitude: MAP_CONFIG.DEFAULT_CENTER.latitude,
+  zoom: MAP_CONFIG.DEFAULT_ZOOM,
+  pitch: MAP_CONFIG.DEFAULT_PITCH,
+  bearing: MAP_CONFIG.DEFAULT_BEARING,
 };
 
 export const MapView: React.FC<MapViewProps> = ({
@@ -47,6 +53,7 @@ export const MapView: React.FC<MapViewProps> = ({
   mapboxToken,
   onAircraftSelect,
   highlightedAircraft = new Set(),
+  onViewStateChange,
 }) => {
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW_STATE);
   const [selectedAircraft, setSelectedAircraft] = useState<string | null>(null);
@@ -73,7 +80,20 @@ export const MapView: React.FC<MapViewProps> = ({
 
   useEffect(() => {
     updateViewBounds(viewState);
-  }, [viewState, updateViewBounds]);
+
+    // Calculate and notify parent of center and radius changes
+    if (onViewStateChange) {
+      const center = {
+        latitude: viewState.latitude,
+        longitude: viewState.longitude,
+      };
+      const radius = calculateRadiusFromZoom(
+        viewState.zoom,
+        viewState.latitude
+      );
+      onViewStateChange(center, radius);
+    }
+  }, [viewState, updateViewBounds, onViewStateChange]);
 
   const visibleAircraft = useMemo(() => {
     const inBoundsAircraft = aircraft.filter((a) => isInBounds(a, viewBounds));
@@ -161,10 +181,17 @@ export const MapView: React.FC<MapViewProps> = ({
     handleAircraftClick,
   ]);
 
+  const handleViewStateChange = useCallback(
+    ({ viewState: newViewState }: any) => {
+      setViewState(newViewState);
+    },
+    []
+  );
+
   return (
     <DeckGL
       viewState={viewState}
-      onViewStateChange={({ viewState }: any) => setViewState(viewState)}
+      onViewStateChange={handleViewStateChange}
       controller={true}
       layers={layers}
       getTooltip={({ object }: any) => {

@@ -36,6 +36,24 @@ body {
   pointer-events: none;
 }
 
+.app-header > * {
+  pointer-events: auto;
+}
+
+.app-header-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.app-header-title {
+  flex: 1;
+  min-width: 0;
+}
+
 .app-header h1 {
   font-size: 24px;
   font-weight: 700;
@@ -49,6 +67,41 @@ body {
   margin: 3px 0 0 0;
   color: rgba(255, 255, 255, 0.8);
   text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+}
+
+.app-header-info {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.map-info {
+  font-size: 13px;
+  font-family: monospace;
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+  padding: 4px 12px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+@media (max-width: 768px) {
+  .app-header-content {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .app-header-info {
+    width: 100%;
+  }
+
+  .map-info {
+    font-size: 11px;
+    width: 100%;
+    text-align: left;
+  }
 }
 
 .app-main {
@@ -150,10 +203,10 @@ body {
   height: 100%;
 }
 
-/* Top Right Controls */
-.top-right-controls {
+/* Bottom Right Controls */
+.bottom-right-controls {
   position: absolute;
-  top: 20px;
+  bottom: 20px;
   right: 20px;
   display: flex;
   gap: 10px;
