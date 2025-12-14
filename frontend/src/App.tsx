@@ -160,9 +160,8 @@ function App() {
       } catch (error: any) {
         const errorMessage =
           error.name === "AbortError"
-            ? `Connection timeout - backend did not respond within ${
-                BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-              } seconds`
+            ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+            } seconds`
             : error.message || "Failed to connect to backend";
 
         setIsCheckingConnection(false);
@@ -229,9 +228,8 @@ function App() {
     } catch (error: any) {
       const errorMessage =
         error.name === "AbortError"
-          ? `Connection timeout - backend did not respond within ${
-              BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-            } seconds`
+          ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+          } seconds`
           : error.message || "Failed to connect to backend";
 
       setIsCheckingConnection(false);
@@ -257,7 +255,12 @@ function App() {
         updateFlightPaths(liveAircraft);
 
         // Detect collisions
-        const warnings = detectCollisions(liveAircraft, collisionSettings);
+        const usableAircraft = liveAircraft.filter((ac) =>
+          Number.isFinite(ac.position.latitude) &&
+          Number.isFinite(ac.position.longitude) &&
+          Number.isFinite(ac.position.altitude)
+        );
+        const warnings = detectCollisions(usableAircraft, collisionSettings);
         setCollisionWarnings(warnings);
 
         // Record snapshot if recording
@@ -283,13 +286,17 @@ function App() {
       fetchAircraftData,
       import.meta.env.VITE_AIRCRAFT_UPDATE_INTERVAL
         ? parseInt(import.meta.env.VITE_AIRCRAFT_UPDATE_INTERVAL)
-        : 5000
+        : 10000
     );
 
     return () => clearInterval(interval);
   }, [collisionSettings, isReplayMode, backendError, isCheckingConnection]);
 
   const updateFlightPaths = (aircraftData: Aircraft[]) => {
+    const maxPoints = import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS
+      ? parseInt(import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS, 10)
+      : 50;
+
     setFlightPaths((prev) => {
       const updated = new Map(prev);
 
@@ -301,17 +308,14 @@ function App() {
           ac.position.altitude,
         ];
 
-        const updatedPath = [...existingPath, newPoint].slice(
-          -import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS
-            ? parseInt(import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS)
-            : 50
-        );
+        const updatedPath = [...existingPath, newPoint].slice(-maxPoints);
         updated.set(ac.icao24, updatedPath);
       });
 
       return updated;
     });
   };
+
 
   const handleTypeToggle = useCallback((type: AircraftType) => {
     setSelectedTypes((prev) => {
@@ -459,8 +463,8 @@ function App() {
         ? "N"
         : "S"
       : value >= 0
-      ? "E"
-      : "W";
+        ? "E"
+        : "W";
     return `${absValue.toFixed(
       DISPLAY_CONFIG.COORDINATE_DECIMAL_PLACES
     )}°${direction}`;
@@ -610,9 +614,8 @@ function App() {
               <div className="info-item">
                 <span className="label">Status:</span>
                 <span
-                  className={`value ${
-                    selectedAircraft.onGround ? "on-ground" : "airborne"
-                  }`}
+                  className={`value ${selectedAircraft.onGround ? "on-ground" : "airborne"
+                    }`}
                 >
                   {selectedAircraft.onGround ? "ON GROUND" : "AIRBORNE"}
                 </span>
