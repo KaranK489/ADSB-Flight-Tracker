@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Map as MapIcon, Loader2, Settings, Radio, X } from "lucide-react";
 import "./App.css";
 import MapView from "./components/MapView";
@@ -33,6 +33,17 @@ const MAPBOX_TOKEN =
   import.meta.env.VITE_MAPBOX_TOKEN || MAPBOX_CONFIG.DEFAULT_TOKEN;
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL || BACKEND_CONFIG.DEFAULT_URL;
+
+type GeofenceEventType = "ENTER" | "EXIT";
+
+type GeofenceAlert = {
+  id: string;
+  type: GeofenceEventType;
+  icao24: string;
+  callsign?: string;
+  at: number;
+  distanceMeters: number;
+};
 
 function App() {
   const [mapboxError, setMapboxError] = useState<{ message: string } | null>(
@@ -89,6 +100,29 @@ function App() {
     )
   );
 
+  const [geofenceAlerts, setGeofenceAlerts] = useState<GeofenceAlert[]>([]);
+  const prevInsideRef = useRef<Map<string, boolean>>(new Map());
+  const MAX_GEOFENCE_ALERTS = 200;
+
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+
+  const haversineMeters = (
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number
+  ): number => {
+    const earthRadiusMeters = 6371000;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) ** 2;
+    return 2 * earthRadiusMeters * Math.asin(Math.sqrt(a));
+  };
+
   // Check Mapbox token on mount (before checking backend)
   useEffect(() => {
     const checkMapboxToken = async () => {
@@ -106,7 +140,6 @@ function App() {
           return;
         }
 
-        // Token is valid
         setIsCheckingMapbox(false);
         setMapboxError(null);
       } catch (error: any) {
@@ -123,7 +156,6 @@ function App() {
 
   // Check backend connection on mount (only after Mapbox validation passes)
   useEffect(() => {
-    // Don't check backend if Mapbox validation failed or is still checking
     if (mapboxError || isCheckingMapbox) return;
 
     const checkBackendConnection = async () => {
@@ -131,7 +163,6 @@ function App() {
       setBackendError(null);
 
       try {
-        // Try to fetch from backend with a timeout
         const controller = new AbortController();
         const timeoutId = setTimeout(
           () => controller.abort(),
@@ -154,7 +185,6 @@ function App() {
           );
         }
 
-        // Connection successful
         setIsCheckingConnection(false);
         setBackendError(null);
       } catch (error: any) {
@@ -243,7 +273,6 @@ function App() {
   }, []);
 
   useEffect(() => {
-    // Don't fetch if backend connection failed or still checking
     if (backendError || isCheckingConnection || isReplayMode) return;
 
     const fetchAircraftData = async () => {
@@ -254,14 +283,68 @@ function App() {
         // Update flight paths
         updateFlightPaths(liveAircraft);
 
-        // Detect collisions
-        const usableAircraft = liveAircraft.filter((ac) =>
-          Number.isFinite(ac.position.latitude) &&
-          Number.isFinite(ac.position.longitude) &&
-          Number.isFinite(ac.position.altitude)
+        // Detect collisions (only usable aircraft)
+        const usableAircraft = liveAircraft.filter(
+          (ac) =>
+            Number.isFinite(ac.position.latitude) &&
+            Number.isFinite(ac.position.longitude) &&
+            Number.isFinite(ac.position.altitude)
         );
+
         const warnings = detectCollisions(usableAircraft, collisionSettings);
         setCollisionWarnings(warnings);
+        const centerLat = mapCenter.latitude;
+        const centerLon = mapCenter.longitude;
+        const radiusMeters = mapRadius;
+
+        setGeofenceAlerts((prevAlerts) => {
+          const nextAlerts = [...prevAlerts];
+          const prevInside = prevInsideRef.current;
+
+          for (const ac of usableAircraft) {
+            const acLat = ac.position.latitude;
+            const acLon = ac.position.longitude;
+
+            const distanceMeters = haversineMeters(
+              centerLat,
+              centerLon,
+              acLat,
+              acLon
+            );
+            const isInside = distanceMeters <= radiusMeters;
+
+            const wasInside = prevInside.get(ac.icao24);
+
+            if (wasInside === undefined) {
+              prevInside.set(ac.icao24, isInside);
+              continue;
+            }
+
+            if (wasInside !== isInside) {
+              prevInside.set(ac.icao24, isInside);
+
+              nextAlerts.unshift({
+                id: `${Date.now()}-${ac.icao24}-${isInside ? "ENTER" : "EXIT"}`,
+                type: isInside ? "ENTER" : "EXIT",
+                icao24: ac.icao24,
+                callsign: ac.callsign?.trim() || undefined,
+                at: Date.now(),
+                distanceMeters,
+              });
+            }
+          }
+
+          const seen = new Set(usableAircraft.map((ac) => ac.icao24));
+          for (const key of prevInside.keys()) {
+            if (!seen.has(key)) prevInside.delete(key);
+          }
+
+          if (nextAlerts.length > MAX_GEOFENCE_ALERTS) {
+            nextAlerts.length = MAX_GEOFENCE_ALERTS;
+          }
+
+          return nextAlerts;
+        });
 
         // Record snapshot if recording
         const recordingStatus = sessionRecorder.getRecordingStatus();
@@ -270,7 +353,6 @@ function App() {
         }
       } catch (error) {
         console.error("Error fetching aircraft data:", error);
-        // Set backend error to stop further attempts
         setBackendError({
           message:
             error instanceof Error
@@ -290,7 +372,14 @@ function App() {
     );
 
     return () => clearInterval(interval);
-  }, [collisionSettings, isReplayMode, backendError, isCheckingConnection]);
+  }, [
+    collisionSettings,
+    isReplayMode,
+    backendError,
+    isCheckingConnection,
+    mapCenter,
+    mapRadius,
+  ]);
 
   const updateFlightPaths = (aircraftData: Aircraft[]) => {
     const maxPoints = import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS
@@ -315,7 +404,6 @@ function App() {
       return updated;
     });
   };
-
 
   const handleTypeToggle = useCallback((type: AircraftType) => {
     setSelectedTypes((prev) => {
@@ -346,14 +434,12 @@ function App() {
       setIsReplayMode(true);
       sessionPlayer.loadSession(session);
 
-      // Set up playback callback
       sessionPlayer.onSnapshot((replayAircraft, replayWarnings) => {
         setAircraft(replayAircraft);
         setCollisionWarnings(replayWarnings);
         updateFlightPaths(replayAircraft);
       });
 
-      // Play first snapshot immediately
       sessionPlayer.play();
     }
   }, []);
@@ -512,6 +598,93 @@ function App() {
           onSelectWarning={setSelectedWarning}
           selectedWarning={selectedWarning}
         />
+
+
+        <div
+          style={{
+            position: "absolute",
+            left: 16,
+            bottom: 16,
+            width: 420,
+            maxWidth: "calc(100vw - 32px)",
+            maxHeight: 260,
+            overflow: "hidden",
+            borderRadius: 12,
+            background: "rgba(0,0,0,0.70)",
+            color: "white",
+            border: "1px solid rgba(255,255,255,0.12)",
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          <div
+            style={{
+              padding: "10px 12px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              borderBottom: "1px solid rgba(255,255,255,0.12)",
+            }}
+          >
+            <div style={{ fontWeight: 700 }}>Geofence Alerts</div>
+            <button
+              onClick={() => setGeofenceAlerts([])}
+              style={{
+                background: "transparent",
+                color: "white",
+                border: "1px solid rgba(255,255,255,0.25)",
+                borderRadius: 8,
+                padding: "6px 10px",
+                cursor: "pointer",
+                fontSize: 12,
+              }}
+              title="Clear alerts"
+            >
+              Clear
+            </button>
+          </div>
+
+          <div style={{ padding: 12, overflowY: "auto" }}>
+            {geofenceAlerts.length === 0 ? (
+              <div style={{ opacity: 0.8 }}>No enter/exit events yet.</div>
+            ) : (
+              geofenceAlerts.slice(0, 50).map((a) => (
+                <div
+                  key={a.id}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "64px 1fr 86px 92px",
+                    gap: 8,
+                    padding: "6px 0",
+                    borderBottom: "1px solid rgba(255,255,255,0.08)",
+                    alignItems: "center",
+                    fontSize: 12,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontWeight: 800,
+                      color: a.type === "ENTER" ? "#7CFC00" : "#FF6B6B",
+                    }}
+                  >
+                    {a.type}
+                  </span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {a.callsign
+                      ? `${a.callsign} (${a.icao24})`
+                      : a.icao24}
+                  </span>
+                  <span style={{ textAlign: "right", opacity: 0.9 }}>
+                    {(a.distanceMeters / 1000).toFixed(2)} km
+                  </span>
+                  <span style={{ textAlign: "right", opacity: 0.8 }}>
+                    {new Date(a.at).toLocaleTimeString()}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
 
         <div className="bottom-right-controls">
           <button
