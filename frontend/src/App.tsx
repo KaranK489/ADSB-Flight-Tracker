@@ -104,6 +104,55 @@ function App() {
   const prevInsideRef = useRef<Map<string, boolean>>(new Map());
   const MAX_GEOFENCE_ALERTS = 200;
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchError, setSearchError] = useState<string | null>(null);
+
+  const normalizeSearch = (value: string) =>
+    value.trim().toLowerCase().replace(/\s+/g, "");
+
+  const findAircraftByQuery = (query: string, list: Aircraft[]) => {
+    const q = normalizeSearch(query);
+    if (!q) return null;
+
+    const exact = list.find((ac) => {
+      const icao = normalizeSearch(ac.icao24);
+      const cs = normalizeSearch(ac.callsign || "");
+      return q === icao || q === cs;
+    });
+    if (exact) return exact;
+
+    const partial = list.find((ac) => {
+      const icao = normalizeSearch(ac.icao24);
+      const cs = normalizeSearch(ac.callsign || "");
+      return icao.includes(q) || cs.includes(q);
+    });
+
+    return partial || null;
+  };
+
+  const handleSearchSubmit = useCallback(() => {
+    const match = findAircraftByQuery(searchQuery, aircraft);
+
+    if (!match) {
+      setSearchError("No matching aircraft found (try callsign or ICAO24).");
+      return;
+    }
+
+    setSearchError(null);
+    setSelectedAircraft(match);
+
+    setSelectedTypes((prev) => {
+      if (prev.has(match.type)) return prev;
+      const updated = new Set(prev);
+      updated.add(match.type);
+      return updated;
+    });
+  }, [searchQuery, aircraft]);
+
+  useEffect(() => {
+    if (searchError && searchQuery.trim().length > 0) setSearchError(null);
+  }, [searchQuery, searchError]);
+
   const toRad = (deg: number) => (deg * Math.PI) / 180;
 
   const haversineMeters = (
@@ -293,6 +342,7 @@ function App() {
 
         const warnings = detectCollisions(usableAircraft, collisionSettings);
         setCollisionWarnings(warnings);
+
         const centerLat = mapCenter.latitude;
         const centerLon = mapCenter.longitude;
         const radiusMeters = mapRadius;
@@ -566,7 +616,8 @@ function App() {
               ADS-B Live Visualization with Flight Path Prediction
             </p>
           </div>
-          <div className="app-header-info">
+
+          <div className="app-header-info" style={{ display: "flex", gap: 16 }}>
             <span className="map-info">
               Center: {formatCoordinate(mapCenter.latitude, true)},{" "}
               {formatCoordinate(mapCenter.longitude, false)} | Radius:{" "}
@@ -575,6 +626,49 @@ function App() {
               )}{" "}
               {DISPLAY_CONFIG.RADIUS_UNIT}
             </span>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleSearchSubmit();
+                  }}
+                  placeholder="Search callsign or ICAO24 (e.g. UAL123 or a1b2c3)"
+                  style={{
+                    width: 360,
+                    maxWidth: "45vw",
+                    padding: "8px 10px",
+                    borderRadius: 10,
+                    border: "1px solid rgba(255,255,255,0.2)",
+                    background: "rgba(0,0,0,0.25)",
+                    color: "white",
+                    outline: "none",
+                  }}
+                />
+                <button
+                  onClick={handleSearchSubmit}
+                  style={{
+                    padding: "8px 12px",
+                    borderRadius: 10,
+                    border: "1px solid rgba(255,255,255,0.25)",
+                    background: "rgba(255,255,255,0.08)",
+                    color: "white",
+                    cursor: "pointer",
+                    fontWeight: 700,
+                  }}
+                  title="Search"
+                >
+                  Find
+                </button>
+              </div>
+              {searchError && (
+                <div style={{ fontSize: 12, color: "#FF6B6B" }}>
+                  {searchError}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -598,7 +692,6 @@ function App() {
           onSelectWarning={setSelectedWarning}
           selectedWarning={selectedWarning}
         />
-
 
         <div
           style={{
@@ -670,9 +763,7 @@ function App() {
                     {a.type}
                   </span>
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {a.callsign
-                      ? `${a.callsign} (${a.icao24})`
-                      : a.icao24}
+                    {a.callsign ? `${a.callsign} (${a.icao24})` : a.icao24}
                   </span>
                   <span style={{ textAlign: "right", opacity: 0.9 }}>
                     {(a.distanceMeters / 1000).toFixed(2)} km
