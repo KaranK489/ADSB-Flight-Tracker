@@ -6,6 +6,7 @@ from the OpenSky Network API.
 """
 
 from pathlib import Path
+import asyncio
 
 # Load environment variables from .env file before importing other modules
 # This ensures environment variables are available when modules are imported
@@ -15,7 +16,7 @@ from dotenv import load_dotenv
 env_path = Path(__file__).parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
-from fastapi import FastAPI  # noqa: E402
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
 from app.opensky_client import OpenSkyClient  # noqa: E402
@@ -35,40 +36,111 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize OpenSky API client
-# Rate limits can be adjusted based on your account tier
 opensky_client = OpenSkyClient(
-    max_requests_per_second=8,  # Adjust based on your OpenSky account limits
-    max_requests_per_minute=50,  # Adjust based on your OpenSky account limits
+    max_requests_per_second=8,
+    max_requests_per_minute=50,
 )
-
-
-@app.get("/api/aircraft")
-async def api_aircraft(
-    lamin: float = 41.0,
-    lamax: float = 43.0,
-    lomin: float = -88.5,
-    lomax: float = -86.5,
-):
-    """
-    Fetch aircraft data from OpenSky Network API for the specified geographic bounds.
-
-    Args:
-        lamin: Minimum latitude (southern bound)
-        lamax: Maximum latitude (northern bound)
-        lomin: Minimum longitude (western bound)
-        lomax: Maximum longitude (eastern bound)
-
-    Returns:
-        Dict with 'time' (timestamp) and 'aircraft' (list of aircraft data)
-    """
-    # Fetch raw data from OpenSky API
-    raw_response = opensky_client.fetch_states(lamin, lamax, lomin, lomax)
-
-    # Parse and transform the response
-    return parse_opensky_response(raw_response)
 
 
 @app.get("/")
 async def root():
     return {"message": "ads-b tracking and collision warning backend"}
+
+
+@app.websocket("/ws/aircraft")
+async def websocket_aircraft(websocket: WebSocket):
+    """
+    WebSocket endpoint that streams aircraft data snapshots to clients.
+
+    Clients can update the geographic bounds by sending JSON messages:
+      {
+        "type": "set_bounds",
+        "bounds": {
+          "minLat": float,
+          "maxLat": float,
+          "minLon": float,
+          "maxLon": float
+        }
+      }
+    """
+    await websocket.accept()
+
+    # Default bounds (Chicago area - matches REST defaults)
+    bounds = {
+        "lamin": 41.0,
+        "lamax": 43.0,
+        "lomin": -88.5,
+        "lomax": -86.5,
+    }
+
+    update_interval_seconds = 5.0
+
+    async def receiver():
+        nonlocal bounds
+        while True:
+            msg = await websocket.receive_json()
+            if not isinstance(msg, dict):
+                continue
+
+            if msg.get("type") == "set_bounds":
+                raw_bounds = msg.get("bounds") or {}
+                try:
+                    lamin = float(raw_bounds.get("minLat", bounds["lamin"]))
+                    lamax = float(raw_bounds.get("maxLat", bounds["lamax"]))
+                    lomin = float(raw_bounds.get("minLon", bounds["lomin"]))
+                    lomax = float(raw_bounds.get("maxLon", bounds["lomax"]))
+                except (TypeError, ValueError):
+                    # Ignore malformed bounds message
+                    continue
+
+                # Basic validation/clamping
+                lamin = max(-90.0, min(90.0, lamin))
+                lamax = max(-90.0, min(90.0, lamax))
+                lomin = max(-180.0, min(180.0, lomin))
+                lomax = max(-180.0, min(180.0, lomax))
+
+                bounds = {
+                    "lamin": lamin,
+                    "lamax": lamax,
+                    "lomin": lomin,
+                    "lomax": lomax,
+                }
+
+    async def sender():
+        while True:
+            try:
+                raw_response = opensky_client.fetch_states(
+                    bounds["lamin"],
+                    bounds["lamax"],
+                    bounds["lomin"],
+                    bounds["lomax"],
+                )
+                parsed = parse_opensky_response(raw_response)
+
+                await websocket.send_json(
+                    {
+                        "type": "snapshot",
+                        "time": parsed.get("time"),
+                        "aircraft": parsed.get("aircraft", []),
+                    }
+                )
+            except Exception as exc:
+                # Log server-side and attempt to notify the client
+                print(f"[WebSocket] Error fetching or sending aircraft data: {exc}")
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "message": "Failed to fetch aircraft data from backend.",
+                    }
+                )
+                # Back off slightly before next attempt
+                await asyncio.sleep(update_interval_seconds)
+                continue
+
+            await asyncio.sleep(update_interval_seconds)
+
+    try:
+        await asyncio.gather(receiver(), sender())
+    except WebSocketDisconnect:
+        # Client disconnected; just exit cleanly
+        print("[WebSocket] Client disconnected from /ws/aircraft")

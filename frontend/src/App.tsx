@@ -15,7 +15,7 @@ import {
 } from "./utils/collisionDetection";
 import { sessionRecorder, RecordedSession } from "./utils/sessionRecorder";
 import { sessionPlayer } from "./utils/sessionPlayer";
-import { fetchAircraftFromBackend } from "./utils/apiUtils";
+import { createAircraftWebSocketClient } from "./utils/aircraftWebSocket";
 import {
   validateMapboxToken,
   calculateRadiusFromZoom,
@@ -119,6 +119,14 @@ function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchError, setSearchError] = useState<string | null>(null);
 
+  // Refs to keep latest values accessible inside WebSocket callbacks
+  const mapCenterRef = useRef(mapCenter);
+  const mapRadiusRef = useRef(mapRadius);
+  const collisionSettingsRef = useRef(collisionSettings);
+  const wsClientRef = useRef<ReturnType<
+    typeof createAircraftWebSocketClient
+  > | null>(null);
+
   const normalizeSearch = (value: string) =>
     value.trim().toLowerCase().replace(/\s+/g, "");
 
@@ -164,6 +172,19 @@ function App() {
   useEffect(() => {
     if (searchError && searchQuery.trim().length > 0) setSearchError(null);
   }, [searchQuery, searchError]);
+
+  // Keep refs in sync with state for use in WebSocket callbacks
+  useEffect(() => {
+    mapCenterRef.current = mapCenter;
+  }, [mapCenter]);
+
+  useEffect(() => {
+    mapRadiusRef.current = mapRadius;
+  }, [mapRadius]);
+
+  useEffect(() => {
+    collisionSettingsRef.current = collisionSettings;
+  }, [collisionSettings]);
 
   const toRad = (deg: number) => (deg * Math.PI) / 180;
 
@@ -228,13 +249,10 @@ function App() {
           BACKEND_CONFIG.CONNECTION_TIMEOUT
         );
 
-        const response = await fetch(
-          `${BACKEND_URL}/api/aircraft?lamin=${BACKEND_CONFIG.DEFAULT_BOUNDS.minLat}&lamax=${BACKEND_CONFIG.DEFAULT_BOUNDS.maxLat}&lomin=${BACKEND_CONFIG.DEFAULT_BOUNDS.minLon}&lomax=${BACKEND_CONFIG.DEFAULT_BOUNDS.maxLon}`,
-          {
-            signal: controller.signal,
-            method: "GET",
-          }
-        );
+        const response = await fetch(`${BACKEND_URL}/`, {
+          signal: controller.signal,
+          method: "GET",
+        });
 
         clearTimeout(timeoutId);
 
@@ -297,13 +315,10 @@ function App() {
         BACKEND_CONFIG.CONNECTION_TIMEOUT
       );
 
-      const response = await fetch(
-        `${BACKEND_URL}/api/aircraft?lamin=${BACKEND_CONFIG.DEFAULT_BOUNDS.minLat}&lamax=${BACKEND_CONFIG.DEFAULT_BOUNDS.maxLat}&lomin=${BACKEND_CONFIG.DEFAULT_BOUNDS.minLon}&lomax=${BACKEND_CONFIG.DEFAULT_BOUNDS.maxLon}`,
-        {
-          signal: controller.signal,
-          method: "GET",
-        }
-      );
+      const response = await fetch(`${BACKEND_URL}/`, {
+        signal: controller.signal,
+        method: "GET",
+      });
 
       clearTimeout(timeoutId);
 
@@ -332,130 +347,103 @@ function App() {
   useEffect(() => {
     sessionRecorder.initDB().catch(console.error);
   }, []);
-
+  // WebSocket-based live data stream (single source of truth)
   useEffect(() => {
     if (backendError || isCheckingConnection || isReplayMode) return;
 
-    const fetchAircraftData = async () => {
-      try {
-        // Use the current map center and radius to request only aircraft
-        // within (approximately) the visible map region.
-        const radiusKm = mapRadius;
-        const bounds = calculateBoundsFromCenterAndRadius(
-          { latitude: mapCenter.latitude, longitude: mapCenter.longitude },
-          radiusKm
-        );
+    const client = createAircraftWebSocketClient(BACKEND_URL);
+    wsClientRef.current = client;
 
-        const liveAircraft = await fetchAircraftFromBackend(BACKEND_URL, {
-          minLat: bounds.minLat,
-          maxLat: bounds.maxLat,
-          minLon: bounds.minLon,
-          maxLon: bounds.maxLon,
-        });
-        setAircraft(liveAircraft);
+    client.connect();
 
-        // Update flight paths
-        updateFlightPaths(liveAircraft);
+    const unsubscribe = client.onSnapshot((liveAircraft) => {
+      setAircraft(liveAircraft);
 
-        // Detect collisions (only usable aircraft)
-        const usableAircraft = liveAircraft.filter(
-          (ac) =>
-            Number.isFinite(ac.position.latitude) &&
-            Number.isFinite(ac.position.longitude) &&
-            Number.isFinite(ac.position.altitude)
-        );
+      // Update flight paths
+      updateFlightPaths(liveAircraft);
 
-        const warnings = detectCollisions(usableAircraft, collisionSettings);
-        setCollisionWarnings(warnings);
+      // Detect collisions (only usable aircraft)
+      const usableAircraft = liveAircraft.filter(
+        (ac) =>
+          Number.isFinite(ac.position.latitude) &&
+          Number.isFinite(ac.position.longitude) &&
+          Number.isFinite(ac.position.altitude)
+      );
 
-        const centerLat = mapCenter.latitude;
-        const centerLon = mapCenter.longitude;
-        // mapRadius is stored in kilometers; convert to meters for distance checks.
-        const radiusMeters = mapRadius * 1000;
+      const currentCollisionSettings = collisionSettingsRef.current;
+      const warnings = detectCollisions(
+        usableAircraft,
+        currentCollisionSettings
+      );
+      setCollisionWarnings(warnings);
 
-        setGeofenceAlerts((prevAlerts) => {
-          const nextAlerts = [...prevAlerts];
-          const prevInside = prevInsideRef.current;
+      const centerLat = mapCenterRef.current.latitude;
+      const centerLon = mapCenterRef.current.longitude;
+      // mapRadius is stored in kilometers; convert to meters for distance checks.
+      const radiusMeters = mapRadiusRef.current * 1000;
 
-          for (const ac of usableAircraft) {
-            const acLat = ac.position.latitude;
-            const acLon = ac.position.longitude;
+      setGeofenceAlerts((prevAlerts) => {
+        const nextAlerts = [...prevAlerts];
+        const prevInside = prevInsideRef.current;
 
-            const distanceMeters = haversineMeters(
-              centerLat,
-              centerLon,
-              acLat,
-              acLon
-            );
-            const isInside = distanceMeters <= radiusMeters;
+        for (const ac of usableAircraft) {
+          const acLat = ac.position.latitude;
+          const acLon = ac.position.longitude;
 
-            const wasInside = prevInside.get(ac.icao24);
+          const distanceMeters = haversineMeters(
+            centerLat,
+            centerLon,
+            acLat,
+            acLon
+          );
+          const isInside = distanceMeters <= radiusMeters;
 
-            if (wasInside === undefined) {
-              prevInside.set(ac.icao24, isInside);
-              continue;
-            }
+          const wasInside = prevInside.get(ac.icao24);
 
-            if (wasInside !== isInside) {
-              prevInside.set(ac.icao24, isInside);
-
-              nextAlerts.unshift({
-                id: `${Date.now()}-${ac.icao24}-${isInside ? "ENTER" : "EXIT"}`,
-                type: isInside ? "ENTER" : "EXIT",
-                icao24: ac.icao24,
-                callsign: ac.callsign?.trim() || undefined,
-                at: Date.now(),
-                distanceMeters,
-              });
-            }
+          if (wasInside === undefined) {
+            prevInside.set(ac.icao24, isInside);
+            continue;
           }
 
-          const seen = new Set(usableAircraft.map((ac) => ac.icao24));
-          for (const key of prevInside.keys()) {
-            if (!seen.has(key)) prevInside.delete(key);
+          if (wasInside !== isInside) {
+            prevInside.set(ac.icao24, isInside);
+
+            nextAlerts.unshift({
+              id: `${Date.now()}-${ac.icao24}-${isInside ? "ENTER" : "EXIT"}`,
+              type: isInside ? "ENTER" : "EXIT",
+              icao24: ac.icao24,
+              callsign: ac.callsign?.trim() || undefined,
+              at: Date.now(),
+              distanceMeters,
+            });
           }
-
-          if (nextAlerts.length > MAX_GEOFENCE_ALERTS) {
-            nextAlerts.length = MAX_GEOFENCE_ALERTS;
-          }
-
-          return nextAlerts;
-        });
-
-        // Record snapshot if recording
-        const recordingStatus = sessionRecorder.getRecordingStatus();
-        if (recordingStatus.isRecording) {
-          sessionRecorder.recordSnapshot(liveAircraft, warnings);
         }
-      } catch (error) {
-        console.error("Error fetching aircraft data:", error);
-        setBackendError({
-          message:
-            error instanceof Error
-              ? error.message
-              : "Failed to fetch aircraft data",
-        });
+
+        const seen = new Set(usableAircraft.map((ac) => ac.icao24));
+        for (const key of prevInside.keys()) {
+          if (!seen.has(key)) prevInside.delete(key);
+        }
+
+        if (nextAlerts.length > MAX_GEOFENCE_ALERTS) {
+          nextAlerts.length = MAX_GEOFENCE_ALERTS;
+        }
+
+        return nextAlerts;
+      });
+
+      // Record snapshot if recording
+      const recordingStatus = sessionRecorder.getRecordingStatus();
+      if (recordingStatus.isRecording) {
+        sessionRecorder.recordSnapshot(liveAircraft, warnings);
       }
+    });
+
+    return () => {
+      unsubscribe();
+      client.disconnect();
+      wsClientRef.current = null;
     };
-
-    fetchAircraftData();
-
-    const interval = setInterval(
-      fetchAircraftData,
-      import.meta.env.VITE_AIRCRAFT_UPDATE_INTERVAL
-        ? parseInt(import.meta.env.VITE_AIRCRAFT_UPDATE_INTERVAL)
-        : 10000
-    );
-
-    return () => clearInterval(interval);
-  }, [
-    collisionSettings,
-    isReplayMode,
-    backendError,
-    isCheckingConnection,
-    mapCenter,
-    mapRadius,
-  ]);
+  }, [backendError, isCheckingConnection, isReplayMode]);
 
   const updateFlightPaths = (aircraftData: Aircraft[]) => {
     const maxPoints = import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS
@@ -506,6 +494,17 @@ function App() {
     (center: { latitude: number; longitude: number }, radius: number) => {
       setMapCenter(center);
       setMapRadius(radius);
+
+      // When using WebSocket streaming, keep backend bounds in sync with view
+      if (wsClientRef.current) {
+        const bounds = calculateBoundsFromCenterAndRadius(center, radius);
+        wsClientRef.current.setBounds({
+          minLat: bounds.minLat,
+          maxLat: bounds.maxLat,
+          minLon: bounds.minLon,
+          maxLon: bounds.maxLon,
+        });
+      }
     },
     []
   );
