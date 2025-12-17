@@ -5,8 +5,8 @@ This module provides REST API endpoints for fetching and serving aircraft data
 from the OpenSky Network API.
 """
 
-from pathlib import Path
 import asyncio
+from pathlib import Path
 
 # Load environment variables from .env file before importing other modules
 # This ensures environment variables are available when modules are imported
@@ -20,6 +20,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
 from app.opensky_client import OpenSkyClient  # noqa: E402
+from app.raw_logger import init_db, log_raw_opensky_response  # noqa: E402
 from app.aircraft_parser import parse_opensky_response  # noqa: E402
 
 # Initialize FastAPI app
@@ -40,6 +41,19 @@ opensky_client = OpenSkyClient(
     max_requests_per_second=8,
     max_requests_per_minute=50,
 )
+
+
+@app.on_event("startup")
+async def startup_event() -> None:
+    """
+    FastAPI startup hook to initialize the raw logging database schema.
+
+    This runs in a background thread so it does not block the event loop.
+    """
+    try:
+        await asyncio.to_thread(init_db)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[Startup] Failed to initialize raw logging database: {exc}")
 
 
 @app.get("/")
@@ -115,6 +129,17 @@ async def websocket_aircraft(websocket: WebSocket):
                     bounds["lomin"],
                     bounds["lomax"],
                 )
+
+                # Fire-and-forget logging of the raw OpenSky response to PostgreSQL.
+                try:
+                    await asyncio.to_thread(
+                        log_raw_opensky_response,
+                        bounds=bounds,
+                        raw_response=raw_response,
+                    )
+                except Exception as log_exc:  # noqa: BLE001
+                    print(f"[WebSocket] Error logging raw OpenSky response: {log_exc}")
+
                 parsed = parse_opensky_response(raw_response)
 
                 await websocket.send_json(

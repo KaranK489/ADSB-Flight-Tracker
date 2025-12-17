@@ -10,11 +10,18 @@ services:
       - ./backend/.env
     environment:
       - DEBUG=True
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=opensky_logs
+      - DB_USER=opensky
+      - DB_PASSWORD=opensky_password
     volumes:
       - ./backend/app:/app/app
       - ./backend/pyproject.toml:/app/pyproject.toml
       - ./backend/uv.lock:/app/uv.lock
     restart: unless-stopped
+    depends_on:
+      - postgres
 
   frontend:
     container_name: ads-b-frontend
@@ -26,3 +33,19 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+
+  postgres:
+    container_name: ads-b-postgres
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=opensky_logs
+      - POSTGRES_USER=opensky
+      - POSTGRES_PASSWORD=opensky_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - opensky_pg_data:/var/lib/postgresql/data
+
+volumes:
+  opensky_pg_data:
