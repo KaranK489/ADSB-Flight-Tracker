@@ -100,7 +100,7 @@ export const lightTheme: MarkerTheme = {
     },
   },
   trajectory: {
-    cone: [255, 200, 0, 180], // Yellow trajectory cones
+    cone: [220, 30, 190, 220], // Magenta trajectory cones
     path: [100, 100, 100, 100], // Gray flight paths
   },
   tooltip: {
