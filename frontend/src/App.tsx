@@ -22,6 +22,7 @@ import {
   calculateMidpoint,
   haversineDistance,
   calculateZoomFromRadius,
+  calculateBoundsFromCenterAndRadius,
 } from "./utils/mapboxUtils";
 import {
   MAPBOX_CONFIG,
@@ -337,7 +338,20 @@ function App() {
 
     const fetchAircraftData = async () => {
       try {
-        const liveAircraft = await fetchAircraftFromBackend(BACKEND_URL);
+        // Use the current map center and radius to request only aircraft
+        // within (approximately) the visible map region.
+        const radiusKm = mapRadius;
+        const bounds = calculateBoundsFromCenterAndRadius(
+          { latitude: mapCenter.latitude, longitude: mapCenter.longitude },
+          radiusKm
+        );
+
+        const liveAircraft = await fetchAircraftFromBackend(BACKEND_URL, {
+          minLat: bounds.minLat,
+          maxLat: bounds.maxLat,
+          minLon: bounds.minLon,
+          maxLon: bounds.maxLon,
+        });
         setAircraft(liveAircraft);
 
         // Update flight paths
@@ -356,7 +370,8 @@ function App() {
 
         const centerLat = mapCenter.latitude;
         const centerLon = mapCenter.longitude;
-        const radiusMeters = mapRadius;
+        // mapRadius is stored in kilometers; convert to meters for distance checks.
+        const radiusMeters = mapRadius * 1000;
 
         setGeofenceAlerts((prevAlerts) => {
           const nextAlerts = [...prevAlerts];

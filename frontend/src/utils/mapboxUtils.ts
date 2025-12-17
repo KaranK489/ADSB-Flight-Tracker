@@ -24,6 +24,43 @@ export function calculateRadiusFromZoom(
 }
 
 /**
+ * Calculates approximate geographic bounds (min/max lat/lon) from a center point and radius.
+ *
+ * The radius is expected in kilometers and the bounds are computed using simple
+ * spherical approximations that are sufficient for map viewport sizing.
+ */
+export function calculateBoundsFromCenterAndRadius(
+  center: { latitude: number; longitude: number },
+  radiusKm: number
+): { minLat: number; maxLat: number; minLon: number; maxLon: number } {
+  const { latitude, longitude } = center;
+
+  // Approximate conversion: ~111 km per degree of latitude
+  const kmPerDegLat = 111;
+  const latDelta = radiusKm / kmPerDegLat;
+
+  // Longitude degrees shrink with latitude: cos(latitude) factor
+  // Guard against cos(±90°) -> 0 to avoid division by zero.
+  const latRad = (latitude * Math.PI) / 180;
+  const cosLat = Math.cos(latRad) || 1e-6;
+  const kmPerDegLon = 111 * cosLat;
+  const lonDelta = radiusKm / kmPerDegLon;
+
+  let minLat = latitude - latDelta;
+  let maxLat = latitude + latDelta;
+  let minLon = longitude - lonDelta;
+  let maxLon = longitude + lonDelta;
+
+  // Clamp to valid ranges
+  minLat = Math.max(-90, minLat);
+  maxLat = Math.min(90, maxLat);
+  minLon = Math.max(-180, minLon);
+  maxLon = Math.min(180, maxLon);
+
+  return { minLat, maxLat, minLon, maxLon };
+}
+
+/**
  * Calculates the midpoint between two geographic positions
  * @param pos1 First position
  * @param pos2 Second position
