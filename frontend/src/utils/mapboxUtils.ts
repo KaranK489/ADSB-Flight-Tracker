@@ -24,6 +24,77 @@ export function calculateRadiusFromZoom(
 }
 
 /**
+ * Calculates the midpoint between two geographic positions
+ * @param pos1 First position
+ * @param pos2 Second position
+ * @returns Midpoint position
+ */
+export function calculateMidpoint(
+  pos1: { latitude: number; longitude: number },
+  pos2: { latitude: number; longitude: number }
+): { latitude: number; longitude: number } {
+  // For small distances, simple average works well
+  // For larger distances, we'd need spherical interpolation, but for aircraft collisions
+  // the distances are typically small enough that simple average is sufficient
+  return {
+    latitude: (pos1.latitude + pos2.latitude) / 2,
+    longitude: (pos1.longitude + pos2.longitude) / 2,
+  };
+}
+
+/**
+ * Calculates the haversine distance between two geographic positions
+ * @param pos1 First position
+ * @param pos2 Second position
+ * @returns Distance in meters
+ */
+export function haversineDistance(
+  pos1: { latitude: number; longitude: number },
+  pos2: { latitude: number; longitude: number }
+): number {
+  const EARTH_RADIUS = 6371000; // meters
+  const lat1 = (pos1.latitude * Math.PI) / 180;
+  const lat2 = (pos2.latitude * Math.PI) / 180;
+  const dLat = ((pos2.latitude - pos1.latitude) * Math.PI) / 180;
+  const dLon = ((pos2.longitude - pos1.longitude) * Math.PI) / 180;
+
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS * c;
+}
+
+/**
+ * Calculates the zoom level needed to show a given radius at a specific latitude
+ * This is the inverse of calculateRadiusFromZoom
+ * @param radiusKm Desired radius in kilometers
+ * @param latitude Latitude at the center (affects calculation)
+ * @returns Zoom level (typically 0-20)
+ */
+export function calculateZoomFromRadius(
+  radiusKm: number,
+  latitude: number
+): number {
+  // Inverse of calculateRadiusFromZoom
+  // radiusKm = lonRangeKm / 2
+  // lonRangeKm = lonRange * 111 * cos(latitude)
+  // lonRange = 360 / 2^zoom
+  // So: radiusKm = (360 / 2^zoom) * 111 * cos(latitude) / 2
+  // Solving for zoom:
+  // 2^zoom = (360 * 111 * cos(latitude)) / (2 * radiusKm)
+  // zoom = log2((360 * 111 * cos(latitude)) / (2 * radiusKm))
+
+  const lonRangeKm = radiusKm * 2;
+  const lonRangeDegrees =
+    lonRangeKm / (111 * Math.cos((latitude * Math.PI) / 180));
+  const zoom = Math.log2(360 / lonRangeDegrees);
+
+  return Math.max(0, Math.min(20, zoom));
+}
+
+/**
  * Validates a Mapbox access token
  * @param token The Mapbox access token to validate
  * @returns Object with isValid boolean and error message if invalid

@@ -48,7 +48,16 @@ export const CollisionWarningsPanel: React.FC<CollisionWarningsPanelProps> = ({
           </div>
         ) : (
           warnings.map((warning) => {
-            const isSelected = selectedWarning === warning;
+            // Compare by aircraft IDs to handle regenerated warnings
+            const isSelected =
+              selectedWarning !== null &&
+              ((selectedWarning.aircraft1.icao24 === warning.aircraft1.icao24 &&
+                selectedWarning.aircraft2.icao24 ===
+                  warning.aircraft2.icao24) ||
+                (selectedWarning.aircraft1.icao24 ===
+                  warning.aircraft2.icao24 &&
+                  selectedWarning.aircraft2.icao24 ===
+                    warning.aircraft1.icao24));
             const callsign1 =
               warning.aircraft1.callsign.trim() || warning.aircraft1.icao24;
             const callsign2 =

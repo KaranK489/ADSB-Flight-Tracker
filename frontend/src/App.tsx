@@ -19,6 +19,9 @@ import { fetchAircraftFromBackend } from "./utils/apiUtils";
 import {
   validateMapboxToken,
   calculateRadiusFromZoom,
+  calculateMidpoint,
+  haversineDistance,
+  calculateZoomFromRadius,
 } from "./utils/mapboxUtils";
 import {
   MAPBOX_CONFIG,
@@ -99,6 +102,14 @@ function App() {
       MAP_CONFIG.DEFAULT_CENTER.latitude
     )
   );
+  const [highlightedAircraft, setHighlightedAircraft] = useState<Set<string>>(
+    new Set()
+  );
+  const [mapCenterTarget, setMapCenterTarget] = useState<{
+    latitude: number;
+    longitude: number;
+    zoom?: number;
+  } | null>(null);
 
   const [geofenceAlerts, setGeofenceAlerts] = useState<GeofenceAlert[]>([]);
   const prevInsideRef = useRef<Map<string, boolean>>(new Map());
@@ -166,9 +177,7 @@ function App() {
     const dLon = toRad(lon2 - lon1);
     const a =
       Math.sin(dLat / 2) ** 2 +
-      Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLon / 2) ** 2;
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
     return 2 * earthRadiusMeters * Math.asin(Math.sqrt(a));
   };
 
@@ -239,8 +248,9 @@ function App() {
       } catch (error: any) {
         const errorMessage =
           error.name === "AbortError"
-            ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-            } seconds`
+            ? `Connection timeout - backend did not respond within ${
+                BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+              } seconds`
             : error.message || "Failed to connect to backend";
 
         setIsCheckingConnection(false);
@@ -307,8 +317,9 @@ function App() {
     } catch (error: any) {
       const errorMessage =
         error.name === "AbortError"
-          ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-          } seconds`
+          ? `Connection timeout - backend did not respond within ${
+              BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+            } seconds`
           : error.message || "Failed to connect to backend";
 
       setIsCheckingConnection(false);
@@ -471,6 +482,11 @@ function App() {
     setSelectedAircraft(aircraft);
   }, []);
 
+  const handleMapClick = useCallback(() => {
+    // Clear selected warning when clicking on map
+    setSelectedWarning(null);
+  }, []);
+
   const handleMapViewStateChange = useCallback(
     (center: { latitude: number; longitude: number }, radius: number) => {
       setMapCenter(center);
@@ -478,6 +494,50 @@ function App() {
     },
     []
   );
+
+  // Handle warning selection: highlight aircraft and center map
+  useEffect(() => {
+    if (selectedWarning) {
+      // Highlight the two aircraft involved in the collision
+      const aircraftIds = new Set([
+        selectedWarning.aircraft1.icao24,
+        selectedWarning.aircraft2.icao24,
+      ]);
+      setHighlightedAircraft(aircraftIds);
+
+      // Calculate midpoint between the two aircraft
+      const midpoint = calculateMidpoint(
+        selectedWarning.aircraft1.position,
+        selectedWarning.aircraft2.position
+      );
+
+      // Calculate actual current distance between the two aircraft positions
+      const currentDistanceMeters = haversineDistance(
+        selectedWarning.aircraft1.position,
+        selectedWarning.aircraft2.position
+      );
+
+      // Add padding to ensure both aircraft are visible (use 2.5x the distance for comfortable padding)
+      const targetRadiusMeters = currentDistanceMeters * 2.5;
+      const targetRadiusKm = targetRadiusMeters / 1000;
+
+      // Calculate zoom level to show this radius
+      const zoom = calculateZoomFromRadius(targetRadiusKm, midpoint.latitude);
+
+      // Clamp zoom to reasonable bounds
+      const clampedZoom = Math.max(8, Math.min(15, zoom));
+
+      setMapCenterTarget({
+        latitude: midpoint.latitude,
+        longitude: midpoint.longitude,
+        zoom: clampedZoom,
+      });
+    } else {
+      // Clear highlighting when no warning is selected
+      setHighlightedAircraft(new Set());
+      setMapCenterTarget(null);
+    }
+  }, [selectedWarning]);
 
   const handleLoadSession = useCallback((session: RecordedSession | null) => {
     if (session) {
@@ -599,8 +659,8 @@ function App() {
         ? "N"
         : "S"
       : value >= 0
-        ? "E"
-        : "W";
+      ? "E"
+      : "W";
     return `${absValue.toFixed(
       DISPLAY_CONFIG.COORDINATE_DECIMAL_PLACES
     )}°${direction}`;
@@ -684,7 +744,10 @@ function App() {
           mapboxToken={MAPBOX_TOKEN}
           onAircraftSelect={handleAircraftSelect}
           selectedAircraftId={selectedAircraft?.icao24 || null}
+          highlightedAircraft={highlightedAircraft}
+          centerOn={mapCenterTarget}
           onViewStateChange={handleMapViewStateChange}
+          onMapClick={handleMapClick}
         />
 
         <CollisionWarningsPanel
@@ -762,7 +825,9 @@ function App() {
                   >
                     {a.type}
                   </span>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <span
+                    style={{ overflow: "hidden", textOverflow: "ellipsis" }}
+                  >
                     {a.callsign ? `${a.callsign} (${a.icao24})` : a.icao24}
                   </span>
                   <span style={{ textAlign: "right", opacity: 0.9 }}>
@@ -878,8 +943,9 @@ function App() {
               <div className="info-item">
                 <span className="label">Status:</span>
                 <span
-                  className={`value ${selectedAircraft.onGround ? "on-ground" : "airborne"
-                    }`}
+                  className={`value ${
+                    selectedAircraft.onGround ? "on-ground" : "airborne"
+                  }`}
                 >
                   {selectedAircraft.onGround ? "ON GROUND" : "AIRBORNE"}
                 </span>

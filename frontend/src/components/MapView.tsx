@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Map from "react-map-gl";
 import { DeckGL } from "@deck.gl/react";
-import { MapViewState } from "@deck.gl/core";
+import { MapViewState, LinearInterpolator } from "@deck.gl/core";
 import {
   Aircraft,
   PredictedTrajectory,
@@ -34,6 +34,8 @@ interface MapViewProps {
     center: { latitude: number; longitude: number },
     radius: number
   ) => void;
+  centerOn?: { latitude: number; longitude: number; zoom?: number } | null;
+  onMapClick?: () => void;
 }
 
 const INITIAL_VIEW_STATE: MapViewState = {
@@ -56,6 +58,8 @@ export const MapView: React.FC<MapViewProps> = ({
   highlightedAircraft = new Set(),
   selectedAircraftId: externalSelectedAircraftId,
   onViewStateChange,
+  centerOn,
+  onMapClick,
 }) => {
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW_STATE);
   const [internalSelectedAircraft, setInternalSelectedAircraft] = useState<
@@ -80,6 +84,20 @@ export const MapView: React.FC<MapViewProps> = ({
       setInternalSelectedAircraft(externalSelectedAircraftId);
     }
   }, [externalSelectedAircraftId]);
+
+  // Handle external centering request
+  useEffect(() => {
+    if (centerOn) {
+      setViewState((prev) => ({
+        ...prev,
+        longitude: centerOn.longitude,
+        latitude: centerOn.latitude,
+        zoom: centerOn.zoom ?? prev.zoom,
+        transitionDuration: 1000, // Smooth transition
+        transitionInterpolator: new LinearInterpolator(),
+      }));
+    }
+  }, [centerOn]);
 
   const updateViewBounds = useCallback((viewState: MapViewState) => {
     const { longitude, latitude, zoom } = viewState;
@@ -138,11 +156,13 @@ export const MapView: React.FC<MapViewProps> = ({
         setInternalSelectedAircraft(aircraft.icao24);
         onAircraftSelect?.(aircraft);
       } else {
+        // Clicked on empty map space
         setInternalSelectedAircraft(null);
         onAircraftSelect?.(null);
+        onMapClick?.(); // Notify parent that map was clicked
       }
     },
-    [onAircraftSelect]
+    [onAircraftSelect, onMapClick]
   );
 
   const layers = useMemo(() => {
@@ -206,12 +226,23 @@ export const MapView: React.FC<MapViewProps> = ({
     []
   );
 
+  const handleDeckClick = useCallback(
+    (info: any) => {
+      // If clicking on empty space (no object), notify parent
+      if (!info.object) {
+        onMapClick?.();
+      }
+    },
+    [onMapClick]
+  );
+
   return (
     <DeckGL
       viewState={viewState}
       onViewStateChange={handleViewStateChange}
       controller={true}
       layers={layers}
+      onClick={handleDeckClick}
       getTooltip={({ object }: any) => {
         if (object && object.icao24) {
           const aircraft = object as Aircraft;
