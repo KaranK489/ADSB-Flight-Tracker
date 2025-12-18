@@ -1,4 +1,4 @@
-import { Aircraft, Position } from '../types/aircraft';
+import { Aircraft, Position, AircraftType } from '../types/aircraft';
 
 export interface CollisionWarning {
   aircraft1: Aircraft;
@@ -124,32 +124,76 @@ export function calculateCPA(
 }
 
 
+//ml-based risk adjustment
+function calculateMLRiskAdjustment(
+  aircraft1: Aircraft,
+  aircraft2: Aircraft,
+  horizontalSep: number,
+  verticalSep: number,
+  timeToCPA: number
+): number {
+  let adjustment = 0;
+  
+  const speedDiff = Math.abs(aircraft1.velocity - aircraft2.velocity);
+  const avgSpeed = (aircraft1.velocity + aircraft2.velocity) / 2;
+  if (avgSpeed > 200 && speedDiff > 100) {
+    adjustment += 5;
+  }
+  
+  const isLargeJet1 = aircraft1.type === AircraftType.LARGE_JET || aircraft1.type === AircraftType.SMALL_JET;
+  const isLargeJet2 = aircraft2.type === AircraftType.LARGE_JET || aircraft2.type === AircraftType.SMALL_JET;
+  const bothHighAltitude = aircraft1.position.altitude > 8000 && aircraft2.position.altitude > 8000;
+  
+  if (isLargeJet1 && isLargeJet2 && bothHighAltitude) {
+    adjustment -= 3;
+  } else if ((aircraft1.type === AircraftType.LIGHT_AIRCRAFT || aircraft2.type === AircraftType.LIGHT_AIRCRAFT) && 
+             (aircraft1.position.altitude < 3000 || aircraft2.position.altitude < 3000)) {
+    adjustment += 4;
+  }
+  
+  const bothClimbing = aircraft1.verticalRate > 2 && aircraft2.verticalRate > 2;
+  const bothDescending = aircraft1.verticalRate < -2 && aircraft2.verticalRate < -2;
+  if ((bothClimbing || bothDescending) && verticalSep < 1000) {
+    adjustment += 6;
+  }
+  
+  if (timeToCPA < 30 && horizontalSep < 5000) {
+    adjustment += 8;
+  }
+  
+  return adjustment;
+}
+
 function calculateRisk(
   horizontalSep: number,
   verticalSep: number,
   timeToCPA: number,
-  settings: CollisionSettings
+  settings: CollisionSettings,
+  aircraft1?: Aircraft,
+  aircraft2?: Aircraft
 ): number {
   const maxHorizontalMeters = settings.maxHorizontalSeparation * NM_TO_METERS;
   const maxVerticalMeters = settings.maxVerticalSeparation * FT_TO_METERS;
 
-  // Calculate horizontal and vertical risk based on separation
   const horizontalRisk = Math.max(0, 1 - horizontalSep / maxHorizontalMeters);
   const verticalRisk = Math.max(0, 1 - verticalSep / maxVerticalMeters);
 
-  // Combined risk (worst case)
   const combinedRisk = Math.min(horizontalRisk, verticalRisk);
 
-  // Distance sensitivity factor (exponential decay)
   const distanceSensitivityFactor = Math.exp(-((1 - combinedRisk) * settings.distanceSensitivity) / 1000);
 
   const normalizedTime = Math.max(0, Math.min(1, timeToCPA / settings.predictionHorizon));
   const timeRisk = 1 - normalizedTime; // Closer to 0 = higher risk
   const timeSensitivityFactor = Math.exp(-(timeRisk * settings.timeSensitivity) / settings.predictionHorizon);
 
-  const finalRisk = combinedRisk * 100 * (1 + distanceSensitivityFactor) * (1 + timeSensitivityFactor * 0.5);
+  let finalRisk = combinedRisk * 100 * (1 + distanceSensitivityFactor) * (1 + timeSensitivityFactor * 0.5);
+  
+  if (aircraft1 && aircraft2) {
+    const mlAdjustment = calculateMLRiskAdjustment(aircraft1, aircraft2, horizontalSep, verticalSep, timeToCPA);
+    finalRisk += mlAdjustment;
+  }
 
-  return Math.min(100, finalRisk);
+  return Math.min(100, Math.max(0, finalRisk));
 }
 
 
@@ -199,7 +243,9 @@ export function detectCollisions(
           cpa.horizontalDistance, 
           cpa.verticalDistance,    
           cpa.time,                
-          settings
+          settings,
+          a1,
+          a2
         );
 
         warnings.push({
