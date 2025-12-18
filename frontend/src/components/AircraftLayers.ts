@@ -161,7 +161,8 @@ export function createTrajectoryConeLayer(
 
 export function createFlightPathLayer(
   flightPaths: Map<string, number[][]>,
-  visible: boolean = true
+  visible: boolean = true,
+  selectedAircraft: string | null = null
 ) {
   const theme = defaultTheme;
   const pathData = Array.from(flightPaths.entries()).map(([icao24, path]) => ({
@@ -180,12 +181,24 @@ export function createFlightPathLayer(
 
     getPath: (d: any) => d.path,
 
-    getColor: theme.trajectory.path,
+    // getColor: theme.trajectory.path,
 
-    getWidth: 1,
+    getColor: (d: any) => {
+      return d.icao24 === selectedAircraft
+        ? theme.trajectory.pathSelected
+        : theme.trajectory.path;
+    },
+
+    // getWidth: 1,
+
+    getWidth: (d: any) => {
+      // Make selected path slightly thicker
+      return d.icao24 === selectedAircraft ? 5 : 1;
+    },
 
     updateTriggers: {
       getPath: pathData.map((d) => d.icao24),
+      getColor: selectedAircraft,
     },
   });
 }

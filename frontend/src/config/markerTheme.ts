@@ -44,6 +44,7 @@ export interface MarkerTheme {
   trajectory: {
     cone: [number, number, number, number]; // RGBA
     path: [number, number, number, number];
+    pathSelected: [number, number, number, number]; // RGBA for selected aircraft path
   };
 
   // Tooltip styling
@@ -102,6 +103,7 @@ export const lightTheme: MarkerTheme = {
   trajectory: {
     cone: [220, 30, 190, 220], // Magenta trajectory cones
     path: [100, 100, 100, 100], // Gray flight paths
+    pathSelected: [0, 255, 0, 255], // Yellow for selected aircraft path
   },
   tooltip: {
     background: "rgba(255, 255, 255, 0.95)",

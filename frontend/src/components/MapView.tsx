@@ -169,7 +169,8 @@ export const MapView: React.FC<MapViewProps> = ({
     const layerList = [];
 
     if (showFlightPaths) {
-      layerList.push(createFlightPathLayer(flightPaths, showFlightPaths));
+      // layerList.push(createFlightPathLayer(flightPaths, showFlightPaths));
+      layerList.push(createFlightPathLayer(flightPaths, showFlightPaths, selectedAircraft));
     }
 
     if (showTrajectories && trajectories.length > 0) {
