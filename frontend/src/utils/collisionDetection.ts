@@ -158,10 +158,30 @@ export function detectCollisions(
 
   const airborneAircraft = aircraft.filter(a => !a.onGround && a.velocity > 50);
 
+  // Pre-calculate max distances for quick filtering
+  const maxHorizontalMeters = settings.maxHorizontalSeparation * NM_TO_METERS;
+  const maxVerticalMeters = settings.maxVerticalSeparation * FT_TO_METERS;
+
   for (let i = 0; i < airborneAircraft.length; i++) {
     for (let j = i + 1; j < airborneAircraft.length; j++) {
       const a1 = airborneAircraft[i];
       const a2 = airborneAircraft[j];
+
+      //skip pairs too far apart
+      const currentHorizontalDist = haversineDistance(a1.position, a2.position);
+      const currentVerticalDist = Math.abs(a1.position.altitude - a2.position.altitude);
+      
+      // max travel distance
+      const maxTravelDistance = Math.max(a1.velocity, a2.velocity) * settings.predictionHorizon;
+      const maxVerticalTravel = Math.abs(a1.verticalRate - a2.verticalRate) * settings.predictionHorizon;
+      
+      if (currentHorizontalDist > maxHorizontalMeters + maxTravelDistance * 2) {
+        continue;
+      }
+      
+      if (currentVerticalDist > maxVerticalMeters + maxVerticalTravel) {
+        continue;
+      }
 
       const cpa = calculateCPA(a1, a2, settings.predictionHorizon, settings.coneHalfAngle);
 
