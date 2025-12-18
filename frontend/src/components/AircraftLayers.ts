@@ -100,8 +100,8 @@ export function createTrajectoryLayer(
     data: trajectories,
     pickable: false,
     widthScale: 20,
-    widthMinPixels: 2,
-    widthMaxPixels: 8,
+    widthMinPixels: 5,
+    widthMaxPixels: 10,
     visible,
 
     getPath: (d: PredictedTrajectory) => trajectoryToPath(d) as any,
@@ -131,17 +131,18 @@ export function createTrajectoryConeLayer(
     id: "trajectory-cone-layer",
     data: allConeTrajectories,
     pickable: false,
-    widthScale: 20,
-    widthMinPixels: 2,
-    widthMaxPixels: 6,
+    widthScale: 30,
+    widthMinPixels: 5,
+    widthMaxPixels: 5,
     visible,
 
     getPath: (d: PredictedTrajectory) => trajectoryToPath(d) as any,
 
     getColor: (d: PredictedTrajectory) => {
+      // Make trajectories more visible with higher opacity
       const alpha = highlightConflicts
         ? 255
-        : Math.floor(d.confidence * (theme.trajectory.cone[3] / 255) * 255);
+        : Math.max(200, Math.floor(d.confidence * 255)); // Minimum 200 alpha for visibility
       return [
         theme.trajectory.cone[0],
         theme.trajectory.cone[1],
@@ -150,7 +151,7 @@ export function createTrajectoryConeLayer(
       ];
     },
 
-    getWidth: (d: PredictedTrajectory) => d.confidence * 2,
+    getWidth: (d: PredictedTrajectory) => Math.max(1, d.confidence * 2), // Thicker lines, minimum 3
 
     updateTriggers: {
       getPath: allConeTrajectories.map((t) => t.icao24),

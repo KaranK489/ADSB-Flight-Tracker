@@ -145,7 +145,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
     return aircraftToPredict
       .filter((a) => !a.onGround && a.velocity > 50)
-      .map((a) => generateTrajectoryCone(a, 300, 30))
+      .map((a) => generateTrajectoryCone(a, 120, 30)) // Reduced from 300 to 120 seconds (2 minutes instead of 5)
       .flat();
   }, [visibleAircraft, showTrajectories, selectedAircraft]);
 
