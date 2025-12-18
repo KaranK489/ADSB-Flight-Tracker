@@ -51,6 +51,7 @@ type GeofenceAlert = {
 
 type Bounds = { minLat: number; maxLat: number; minLon: number; maxLon: number };
 type GeofenceMode = "CIRCLE" | "BOUNDS";
+type WsStatus = "connecting" | "connected" | "reconnecting" | "disconnected";
 
 function App() {
   const [mapboxError, setMapboxError] = useState<{ message: string } | null>(
@@ -61,6 +62,9 @@ function App() {
     null
   );
   const [isCheckingConnection, setIsCheckingConnection] = useState(false);
+
+  const [wsStatus, setWsStatus] = useState<WsStatus>("connecting");
+
   const [aircraft, setAircraft] = useState<Aircraft[]>([]);
   const [flightPaths, setFlightPaths] = useState<Map<string, number[][]>>(
     new Map()
@@ -115,7 +119,7 @@ function App() {
     zoom?: number;
   } | null>(null);
 
-  // ===== Geofence controls (new) =====
+  // ===== Geofence controls =====
   const [geofenceMode, setGeofenceMode] = useState<GeofenceMode>("CIRCLE");
   const [isGeofenceLocked, setIsGeofenceLocked] = useState(false);
   const [geofenceBounds, setGeofenceBounds] = useState<Bounds>(() => {
@@ -254,7 +258,6 @@ function App() {
       acLon >= b.minLon &&
       acLon <= b.maxLon;
 
-    // keep your UI column meaningful: distance to current map center
     const centerLat = mapCenterRef.current.latitude;
     const centerLon = mapCenterRef.current.longitude;
     const distanceMeters = haversineMeters(centerLat, centerLon, acLat, acLon);
@@ -266,6 +269,46 @@ function App() {
     const normalized = normalizeBounds(bounds);
     setGeofenceBounds(normalized);
     wsClientRef.current?.setBounds(normalized);
+  };
+
+  const getAdaptiveMaxPoints = (radiusKm: number, aircraftCount: number) => {
+    // Smaller radius => higher detail. Bigger radius => lower detail.
+    let maxPoints: number;
+
+    if (radiusKm <= 25) maxPoints = 120;
+    else if (radiusKm <= 75) maxPoints = 90;
+    else if (radiusKm <= 150) maxPoints = 65;
+    else if (radiusKm <= 300) maxPoints = 45;
+    else maxPoints = 30;
+
+    if (aircraftCount >= 300) maxPoints = Math.max(18, Math.floor(maxPoints * 0.4));
+    else if (aircraftCount >= 200) maxPoints = Math.max(22, Math.floor(maxPoints * 0.55));
+    else if (aircraftCount >= 120) maxPoints = Math.max(26, Math.floor(maxPoints * 0.7));
+
+    const envCap = import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS
+      ? parseInt(import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS, 10)
+      : null;
+
+    if (envCap && Number.isFinite(envCap)) maxPoints = Math.min(maxPoints, envCap);
+
+    return maxPoints;
+  };
+
+  const getMinMoveMeters = (radiusKm: number, aircraftCount: number) => {
+
+    let minMove: number;
+
+    if (radiusKm <= 25) minMove = 75;
+    else if (radiusKm <= 75) minMove = 150;
+    else if (radiusKm <= 150) minMove = 250;
+    else if (radiusKm <= 300) minMove = 400;
+    else minMove = 650;
+
+    if (aircraftCount >= 300) minMove *= 1.6;
+    else if (aircraftCount >= 200) minMove *= 1.35;
+    else if (aircraftCount >= 120) minMove *= 1.15;
+
+    return minMove;
   };
 
   // Check Mapbox token on mount (before checking backend)
@@ -418,6 +461,7 @@ function App() {
     const client = createAircraftWebSocketClient(BACKEND_URL);
     wsClientRef.current = client;
 
+    const unsubStatus = client.onStatus((status) => setWsStatus(status));
     client.connect();
 
     // On first connect, push initial bounds depending on mode
@@ -436,7 +480,7 @@ function App() {
     const unsubscribe = client.onSnapshot((liveAircraft) => {
       setAircraft(liveAircraft);
 
-      // Update flight paths
+      // Update flight paths (adaptive + decimation)
       updateFlightPaths(liveAircraft);
 
       // Detect collisions (only usable aircraft)
@@ -502,30 +546,62 @@ function App() {
 
     return () => {
       unsubscribe();
+      unsubStatus();
       client.disconnect();
       wsClientRef.current = null;
     };
   }, [backendError, isCheckingConnection, isReplayMode]);
 
   const updateFlightPaths = (aircraftData: Aircraft[]) => {
-    const maxPoints = import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS
-      ? parseInt(import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS, 10)
-      : 50;
+    const radiusKm = mapRadiusRef.current;
+    const aircraftCount = aircraftData.length;
+
+    const maxPoints = getAdaptiveMaxPoints(radiusKm, aircraftCount);
+    const minMoveMeters = getMinMoveMeters(radiusKm, aircraftCount);
 
     setFlightPaths((prev) => {
       const updated = new Map(prev);
 
-      aircraftData.forEach((ac) => {
-        const existingPath = updated.get(ac.icao24) || [];
-        const newPoint: number[] = [
-          ac.position.longitude,
-          ac.position.latitude,
-          ac.position.altitude,
-        ];
+      for (const ac of aircraftData) {
+        const lat = ac.position.latitude;
+        const lon = ac.position.longitude;
+        const alt = ac.position.altitude;
 
-        const updatedPath = [...existingPath, newPoint].slice(-maxPoints);
-        updated.set(ac.icao24, updatedPath);
-      });
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(alt)) {
+          continue;
+        }
+
+        const existingPath = updated.get(ac.icao24) || [];
+        const last = existingPath.length > 0 ? existingPath[existingPath.length - 1] : null;
+
+        if (last) {
+          const lastLon = last[0];
+          const lastLat = last[1];
+
+          if (Number.isFinite(lastLat) && Number.isFinite(lastLon)) {
+            const moved = haversineMeters(lastLat, lastLon, lat, lon);
+            if (moved < minMoveMeters) {
+              if (existingPath.length > maxPoints) {
+                updated.set(ac.icao24, existingPath.slice(-maxPoints));
+              }
+              continue;
+            }
+          }
+        }
+
+        const newPoint: number[] = [lon, lat, alt];
+        const nextPath = [...existingPath, newPoint].slice(-maxPoints);
+        updated.set(ac.icao24, nextPath);
+      }
+
+      // Optional: cleanup paths for aircraft no longer present (keeps memory stable)
+      const seen = new Set(aircraftData.map((ac) => ac.icao24));
+      for (const key of updated.keys()) {
+        if (!seen.has(key) && updated.get(key)?.length) {
+          // keep it for a bit if you want trails to remain; otherwise delete
+          // updated.delete(key);
+        }
+      }
 
       return updated;
     });
@@ -534,11 +610,8 @@ function App() {
   const handleTypeToggle = useCallback((type: AircraftType) => {
     setSelectedTypes((prev) => {
       const updated = new Set(prev);
-      if (updated.has(type)) {
-        updated.delete(type);
-      } else {
-        updated.add(type);
-      }
+      if (updated.has(type)) updated.delete(type);
+      else updated.add(type);
       return updated;
     });
   }, []);
@@ -548,7 +621,6 @@ function App() {
   }, []);
 
   const handleMapClick = useCallback(() => {
-    // Clear selected warning when clicking on map
     setSelectedWarning(null);
   }, []);
 
@@ -559,7 +631,6 @@ function App() {
 
       if (!wsClientRef.current) return;
 
-      // Circle mode: always keep backend bounds aligned to view (existing behavior)
       if (geofenceModeRef.current === "CIRCLE") {
         const bounds = calculateBoundsFromCenterAndRadius(center, radius);
         wsClientRef.current.setBounds({
@@ -571,9 +642,6 @@ function App() {
         return;
       }
 
-      // Bounds mode:
-      // - if unlocked: treat current view bounds as the active geofence bounds
-      // - if locked: do NOT change bounds when panning/zooming
       if (!isGeofenceLocked) {
         const bounds = calculateBoundsFromCenterAndRadius(center, radius);
         applyBoundsToBackend({
@@ -649,7 +717,6 @@ function App() {
     setCollisionWarnings([]);
   }, []);
 
-  // Show error screen if Mapbox token is invalid
   if (mapboxError) {
     return (
       <BackendErrorScreen
@@ -667,7 +734,6 @@ function App() {
     );
   }
 
-  // Show error screen if backend connection failed
   if (backendError) {
     return (
       <BackendErrorScreen
@@ -682,25 +748,11 @@ function App() {
     );
   }
 
-  // Show loading state while checking
   if (isCheckingMapbox) {
     return (
-      <div
-        className="app"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
+      <div className="app" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ textAlign: "center", color: "white" }}>
-          <div
-            style={{
-              marginBottom: "16px",
-              display: "flex",
-              justifyContent: "center",
-            }}
-          >
+          <div style={{ marginBottom: 16, display: "flex", justifyContent: "center" }}>
             <MapIcon size={32} />
           </div>
           <h2>Validating Mapbox token...</h2>
@@ -709,25 +761,11 @@ function App() {
     );
   }
 
-  // Show loading state while checking backend connection
   if (isCheckingConnection) {
     return (
-      <div
-        className="app"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
+      <div className="app" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ textAlign: "center", color: "white" }}>
-          <div
-            style={{
-              marginBottom: "16px",
-              display: "flex",
-              justifyContent: "center",
-            }}
-          >
+          <div style={{ marginBottom: 16, display: "flex", justifyContent: "center" }}>
             <Loader2 size={32} className="animate-spin" />
           </div>
           <h2>Connecting to backend...</h2>
@@ -765,18 +803,14 @@ function App() {
         <div className="app-header-content">
           <div className="app-header-title">
             <h1>Real-Time Aircraft Tracking</h1>
-            <p className="subtitle">
-              ADS-B Live Visualization with Flight Path Prediction
-            </p>
+            <p className="subtitle">ADS-B Live Visualization with Flight Path Prediction</p>
           </div>
 
           <div className="app-header-info" style={{ display: "flex", gap: 16 }}>
             <span className="map-info">
               Center: {formatCoordinate(mapCenter.latitude, true)},{" "}
               {formatCoordinate(mapCenter.longitude, false)} | Radius:{" "}
-              {(mapRadius * 0.621371).toFixed(
-                DISPLAY_CONFIG.RADIUS_DECIMAL_PLACES
-              )}{" "}
+              {(mapRadius * 0.621371).toFixed(DISPLAY_CONFIG.RADIUS_DECIMAL_PLACES)}{" "}
               {DISPLAY_CONFIG.RADIUS_UNIT}
             </span>
 
@@ -817,9 +851,7 @@ function App() {
                 </button>
               </div>
               {searchError && (
-                <div style={{ fontSize: 12, color: "#FF6B6B" }}>
-                  {searchError}
-                </div>
+                <div style={{ fontSize: 12, color: "#FF6B6B" }}>{searchError}</div>
               )}
             </div>
           </div>
@@ -827,6 +859,29 @@ function App() {
       </header>
 
       <main className="app-main">
+        {wsStatus !== "connected" && !isReplayMode && (
+          <div
+            style={{
+              position: "absolute",
+              top: 72,
+              left: "50%",
+              transform: "translateX(-50%)",
+              zIndex: 2000,
+              padding: "8px 12px",
+              borderRadius: 10,
+              border: "1px solid rgba(255,255,255,0.18)",
+              background: "rgba(0,0,0,0.55)",
+              color: "white",
+              fontSize: 12,
+              fontWeight: 700,
+            }}
+          >
+            {wsStatus === "connecting" && "Connecting to live feed..."}
+            {wsStatus === "reconnecting" && "Live feed dropped — reconnecting (showing last snapshot)."}
+            {wsStatus === "disconnected" && "Live feed disconnected (showing last snapshot)."}
+          </div>
+        )}
+
         <MapView
           aircraft={filteredAircraft}
           flightPaths={flightPaths}
@@ -899,7 +954,6 @@ function App() {
                   const mode = e.target.value as GeofenceMode;
                   setGeofenceMode(mode);
 
-                  // when switching to bounds, initialize bounds from current view + push to backend
                   if (mode === "BOUNDS") {
                     const b = calculateBoundsFromCenterAndRadius(
                       mapCenterRef.current,
@@ -912,8 +966,6 @@ function App() {
                       maxLon: b.maxLon,
                     });
                   } else {
-                    // switching back to circle: backend follows view automatically in handleMapViewStateChange,
-                    // but we can force a sync immediately
                     const b = calculateBoundsFromCenterAndRadius(
                       mapCenterRef.current,
                       mapRadiusRef.current
@@ -1099,10 +1151,7 @@ function App() {
 
         {selectedAircraft && (
           <div className="aircraft-info-panel">
-            <button
-              className="close-btn"
-              onClick={() => setSelectedAircraft(null)}
-            >
+            <button className="close-btn" onClick={() => setSelectedAircraft(null)}>
               <X size={20} />
             </button>
             <h2>Aircraft Details</h2>
@@ -1135,9 +1184,7 @@ function App() {
               </div>
               <div className="info-item">
                 <span className="label">Heading:</span>
-                <span className="value">
-                  {Math.round(selectedAircraft.heading)}°
-                </span>
+                <span className="value">{Math.round(selectedAircraft.heading)}°</span>
               </div>
               <div className="info-item">
                 <span className="label">Vertical Rate:</span>
@@ -1148,8 +1195,7 @@ function App() {
               <div className="info-item">
                 <span className="label">Status:</span>
                 <span
-                  className={`value ${selectedAircraft.onGround ? "on-ground" : "airborne"
-                    }`}
+                  className={`value ${selectedAircraft.onGround ? "on-ground" : "airborne"}`}
                 >
                   {selectedAircraft.onGround ? "ON GROUND" : "AIRBORNE"}
                 </span>
