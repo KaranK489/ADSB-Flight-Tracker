@@ -283,14 +283,14 @@ export const MapView: React.FC<MapViewProps> = ({
     >
       <Map
         mapboxAccessToken={mapboxToken}
-        mapStyle="mapbox://styles/mapbox/standard"
-        style={{ width: "100%", height: "100%" }}
+        mapStyle="mapbox://styles/mapbox/satellite-streets-v12"
+        style={{ width: "100%", height: "100%", opacity: 0.4 }}
         terrain={{ source: "mapbox-dem", exaggeration: 1.5 }}
         projection={{ name: "globe" }}
         fog={{
           range: [0.8, 8],
-          color: "#ccc",
-          "horizon-blend": 0.1,
+          color: "#0a0a0a",
+          "horizon-blend": 0.05,
         }}
       />
     </DeckGL>
