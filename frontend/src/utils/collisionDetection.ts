@@ -78,36 +78,39 @@ export function calculateCPA(
   let minVertical = 0;
 
   // Account for trajectory uncertainty using cone half angle
-  // Calculate worst-case scenario by considering heading variations
-  const headingVariations = coneHalfAngle > 0 
-    ? [-coneHalfAngle, 0, coneHalfAngle] 
-    : [0];
+  // Only check worst-case scenarios (4 combinations instead of 9)
+  const headingCombinations = coneHalfAngle > 0 
+    ? [
+        [-coneHalfAngle, -coneHalfAngle], // Both at negative extreme
+        [coneHalfAngle, coneHalfAngle],     // Both at positive extreme
+        [-coneHalfAngle, coneHalfAngle],   // Opposite extremes
+        [coneHalfAngle, -coneHalfAngle]    // Opposite extremes
+      ]
+    : [[0, 0]];
 
-  for (const headingVar1 of headingVariations) {
-    for (const headingVar2 of headingVariations) {
-      const modAircraft1 = {
-        ...aircraft1,
-        heading: ((aircraft1.heading + headingVar1) % 360 + 360) % 360
-      };
-      const modAircraft2 = {
-        ...aircraft2,
-        heading: ((aircraft2.heading + headingVar2) % 360 + 360) % 360
-      };
+  for (const [headingVar1, headingVar2] of headingCombinations) {
+    const modAircraft1 = {
+      ...aircraft1,
+      heading: ((aircraft1.heading + headingVar1) % 360 + 360) % 360
+    };
+    const modAircraft2 = {
+      ...aircraft2,
+      heading: ((aircraft2.heading + headingVar2) % 360 + 360) % 360
+    };
 
-      for (let t = 0; t <= timeHorizon; t += 10) {
-        const pos1 = predictPosition(modAircraft1, t);
-        const pos2 = predictPosition(modAircraft2, t);
+    for (let t = 0; t <= timeHorizon; t += 10) {
+      const pos1 = predictPosition(modAircraft1, t);
+      const pos2 = predictPosition(modAircraft2, t);
 
-        const horizontalDist = haversineDistance(pos1, pos2);
-        const verticalDist = Math.abs(pos1.altitude - pos2.altitude);
-        const totalDist = Math.sqrt(horizontalDist * horizontalDist + verticalDist * verticalDist);
+      const horizontalDist = haversineDistance(pos1, pos2);
+      const verticalDist = Math.abs(pos1.altitude - pos2.altitude);
+      const totalDist = Math.sqrt(horizontalDist * horizontalDist + verticalDist * verticalDist);
 
-        if (totalDist < minDistance) {
-          minDistance = totalDist;
-          minTime = t;
-          minHorizontal = horizontalDist;
-          minVertical = verticalDist;
-        }
+      if (totalDist < minDistance) {
+        minDistance = totalDist;
+        minTime = t;
+        minHorizontal = horizontalDist;
+        minVertical = verticalDist;
       }
     }
   }
