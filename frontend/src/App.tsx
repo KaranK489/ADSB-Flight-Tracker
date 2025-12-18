@@ -49,6 +49,9 @@ type GeofenceAlert = {
   distanceMeters: number;
 };
 
+type Bounds = { minLat: number; maxLat: number; minLon: number; maxLon: number };
+type GeofenceMode = "CIRCLE" | "BOUNDS";
+
 function App() {
   const [mapboxError, setMapboxError] = useState<{ message: string } | null>(
     null
@@ -112,6 +115,21 @@ function App() {
     zoom?: number;
   } | null>(null);
 
+  // ===== Geofence controls (new) =====
+  const [geofenceMode, setGeofenceMode] = useState<GeofenceMode>("CIRCLE");
+  const [isGeofenceLocked, setIsGeofenceLocked] = useState(false);
+  const [geofenceBounds, setGeofenceBounds] = useState<Bounds>(() => {
+    const defaultRadiusKm = calculateRadiusFromZoom(
+      MAP_CONFIG.DEFAULT_ZOOM,
+      MAP_CONFIG.DEFAULT_CENTER.latitude
+    );
+    const b = calculateBoundsFromCenterAndRadius(
+      MAP_CONFIG.DEFAULT_CENTER,
+      defaultRadiusKm
+    );
+    return { minLat: b.minLat, maxLat: b.maxLat, minLon: b.minLon, maxLon: b.maxLon };
+  });
+
   const [geofenceAlerts, setGeofenceAlerts] = useState<GeofenceAlert[]>([]);
   const prevInsideRef = useRef<Map<string, boolean>>(new Map());
   const MAX_GEOFENCE_ALERTS = 200;
@@ -123,6 +141,8 @@ function App() {
   const mapCenterRef = useRef(mapCenter);
   const mapRadiusRef = useRef(mapRadius);
   const collisionSettingsRef = useRef(collisionSettings);
+  const geofenceModeRef = useRef(geofenceMode);
+  const geofenceBoundsRef = useRef(geofenceBounds);
   const wsClientRef = useRef<ReturnType<
     typeof createAircraftWebSocketClient
   > | null>(null);
@@ -186,6 +206,14 @@ function App() {
     collisionSettingsRef.current = collisionSettings;
   }, [collisionSettings]);
 
+  useEffect(() => {
+    geofenceModeRef.current = geofenceMode;
+  }, [geofenceMode]);
+
+  useEffect(() => {
+    geofenceBoundsRef.current = geofenceBounds;
+  }, [geofenceBounds]);
+
   const toRad = (deg: number) => (deg * Math.PI) / 180;
 
   const haversineMeters = (
@@ -201,6 +229,43 @@ function App() {
       Math.sin(dLat / 2) ** 2 +
       Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
     return 2 * earthRadiusMeters * Math.asin(Math.sqrt(a));
+  };
+
+  const normalizeBounds = (b: Bounds): Bounds => ({
+    minLat: Math.min(b.minLat, b.maxLat),
+    maxLat: Math.max(b.minLat, b.maxLat),
+    minLon: Math.min(b.minLon, b.maxLon),
+    maxLon: Math.max(b.minLon, b.maxLon),
+  });
+
+  const isInsideGeofence = (acLat: number, acLon: number) => {
+    if (geofenceModeRef.current === "CIRCLE") {
+      const centerLat = mapCenterRef.current.latitude;
+      const centerLon = mapCenterRef.current.longitude;
+      const radiusMeters = mapRadiusRef.current * 1000;
+      const distanceMeters = haversineMeters(centerLat, centerLon, acLat, acLon);
+      return { isInside: distanceMeters <= radiusMeters, distanceMeters };
+    }
+
+    const b = normalizeBounds(geofenceBoundsRef.current);
+    const isInside =
+      acLat >= b.minLat &&
+      acLat <= b.maxLat &&
+      acLon >= b.minLon &&
+      acLon <= b.maxLon;
+
+    // keep your UI column meaningful: distance to current map center
+    const centerLat = mapCenterRef.current.latitude;
+    const centerLon = mapCenterRef.current.longitude;
+    const distanceMeters = haversineMeters(centerLat, centerLon, acLat, acLon);
+
+    return { isInside, distanceMeters };
+  };
+
+  const applyBoundsToBackend = (bounds: Bounds) => {
+    const normalized = normalizeBounds(bounds);
+    setGeofenceBounds(normalized);
+    wsClientRef.current?.setBounds(normalized);
   };
 
   // Check Mapbox token on mount (before checking backend)
@@ -267,9 +332,8 @@ function App() {
       } catch (error: any) {
         const errorMessage =
           error.name === "AbortError"
-            ? `Connection timeout - backend did not respond within ${
-                BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-              } seconds`
+            ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+            } seconds`
             : error.message || "Failed to connect to backend";
 
         setIsCheckingConnection(false);
@@ -333,9 +397,8 @@ function App() {
     } catch (error: any) {
       const errorMessage =
         error.name === "AbortError"
-          ? `Connection timeout - backend did not respond within ${
-              BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-            } seconds`
+          ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+          } seconds`
           : error.message || "Failed to connect to backend";
 
       setIsCheckingConnection(false);
@@ -347,6 +410,7 @@ function App() {
   useEffect(() => {
     sessionRecorder.initDB().catch(console.error);
   }, []);
+
   // WebSocket-based live data stream (single source of truth)
   useEffect(() => {
     if (backendError || isCheckingConnection || isReplayMode) return;
@@ -355,6 +419,19 @@ function App() {
     wsClientRef.current = client;
 
     client.connect();
+
+    // On first connect, push initial bounds depending on mode
+    const initialBounds =
+      geofenceModeRef.current === "BOUNDS"
+        ? geofenceBoundsRef.current
+        : (() => {
+          const b = calculateBoundsFromCenterAndRadius(
+            mapCenterRef.current,
+            mapRadiusRef.current
+          );
+          return { minLat: b.minLat, maxLat: b.maxLat, minLon: b.minLon, maxLon: b.maxLon };
+        })();
+    client.setBounds(normalizeBounds(initialBounds));
 
     const unsubscribe = client.onSnapshot((liveAircraft) => {
       setAircraft(liveAircraft);
@@ -371,16 +448,8 @@ function App() {
       );
 
       const currentCollisionSettings = collisionSettingsRef.current;
-      const warnings = detectCollisions(
-        usableAircraft,
-        currentCollisionSettings
-      );
+      const warnings = detectCollisions(usableAircraft, currentCollisionSettings);
       setCollisionWarnings(warnings);
-
-      const centerLat = mapCenterRef.current.latitude;
-      const centerLon = mapCenterRef.current.longitude;
-      // mapRadius is stored in kilometers; convert to meters for distance checks.
-      const radiusMeters = mapRadiusRef.current * 1000;
 
       setGeofenceAlerts((prevAlerts) => {
         const nextAlerts = [...prevAlerts];
@@ -390,14 +459,7 @@ function App() {
           const acLat = ac.position.latitude;
           const acLon = ac.position.longitude;
 
-          const distanceMeters = haversineMeters(
-            centerLat,
-            centerLon,
-            acLat,
-            acLon
-          );
-          const isInside = distanceMeters <= radiusMeters;
-
+          const { isInside, distanceMeters } = isInsideGeofence(acLat, acLon);
           const wasInside = prevInside.get(ac.icao24);
 
           if (wasInside === undefined) {
@@ -495,8 +557,10 @@ function App() {
       setMapCenter(center);
       setMapRadius(radius);
 
-      // When using WebSocket streaming, keep backend bounds in sync with view
-      if (wsClientRef.current) {
+      if (!wsClientRef.current) return;
+
+      // Circle mode: always keep backend bounds aligned to view (existing behavior)
+      if (geofenceModeRef.current === "CIRCLE") {
         const bounds = calculateBoundsFromCenterAndRadius(center, radius);
         wsClientRef.current.setBounds({
           minLat: bounds.minLat,
@@ -504,41 +568,50 @@ function App() {
           minLon: bounds.minLon,
           maxLon: bounds.maxLon,
         });
+        return;
+      }
+
+      // Bounds mode:
+      // - if unlocked: treat current view bounds as the active geofence bounds
+      // - if locked: do NOT change bounds when panning/zooming
+      if (!isGeofenceLocked) {
+        const bounds = calculateBoundsFromCenterAndRadius(center, radius);
+        applyBoundsToBackend({
+          minLat: bounds.minLat,
+          maxLat: bounds.maxLat,
+          minLon: bounds.minLon,
+          maxLon: bounds.maxLon,
+        });
+      } else {
+        wsClientRef.current.setBounds(normalizeBounds(geofenceBoundsRef.current));
       }
     },
-    []
+    [isGeofenceLocked]
   );
 
   // Handle warning selection: highlight aircraft and center map
   useEffect(() => {
     if (selectedWarning) {
-      // Highlight the two aircraft involved in the collision
       const aircraftIds = new Set([
         selectedWarning.aircraft1.icao24,
         selectedWarning.aircraft2.icao24,
       ]);
       setHighlightedAircraft(aircraftIds);
 
-      // Calculate midpoint between the two aircraft
       const midpoint = calculateMidpoint(
         selectedWarning.aircraft1.position,
         selectedWarning.aircraft2.position
       );
 
-      // Calculate actual current distance between the two aircraft positions
       const currentDistanceMeters = haversineDistance(
         selectedWarning.aircraft1.position,
         selectedWarning.aircraft2.position
       );
 
-      // Add padding to ensure both aircraft are visible (use 2.5x the distance for comfortable padding)
       const targetRadiusMeters = currentDistanceMeters * 2.5;
       const targetRadiusKm = targetRadiusMeters / 1000;
 
-      // Calculate zoom level to show this radius
       const zoom = calculateZoomFromRadius(targetRadiusKm, midpoint.latitude);
-
-      // Clamp zoom to reasonable bounds
       const clampedZoom = Math.max(8, Math.min(15, zoom));
 
       setMapCenterTarget({
@@ -547,7 +620,6 @@ function App() {
         zoom: clampedZoom,
       });
     } else {
-      // Clear highlighting when no warning is selected
       setHighlightedAircraft(new Set());
       setMapCenterTarget(null);
     }
@@ -673,11 +745,18 @@ function App() {
         ? "N"
         : "S"
       : value >= 0
-      ? "E"
-      : "W";
+        ? "E"
+        : "W";
     return `${absValue.toFixed(
       DISPLAY_CONFIG.COORDINATE_DECIMAL_PLACES
     )}°${direction}`;
+  };
+
+  const formatBounds = (b: Bounds) => {
+    const n = normalizeBounds(b);
+    return `${n.minLat.toFixed(2)}..${n.maxLat.toFixed(2)}, ${n.minLon.toFixed(
+      2
+    )}..${n.maxLon.toFixed(2)}`;
   };
 
   return (
@@ -775,9 +854,9 @@ function App() {
             position: "absolute",
             left: 16,
             bottom: 16,
-            width: 420,
+            width: 520,
             maxWidth: "calc(100vw - 32px)",
-            maxHeight: 260,
+            maxHeight: 280,
             overflow: "hidden",
             borderRadius: 12,
             background: "rgba(0,0,0,0.70)",
@@ -794,24 +873,138 @@ function App() {
               alignItems: "center",
               justifyContent: "space-between",
               borderBottom: "1px solid rgba(255,255,255,0.12)",
+              gap: 10,
             }}
           >
-            <div style={{ fontWeight: 700 }}>Geofence Alerts</div>
-            <button
-              onClick={() => setGeofenceAlerts([])}
-              style={{
-                background: "transparent",
-                color: "white",
-                border: "1px solid rgba(255,255,255,0.25)",
-                borderRadius: 8,
-                padding: "6px 10px",
-                cursor: "pointer",
-                fontSize: 12,
-              }}
-              title="Clear alerts"
-            >
-              Clear
-            </button>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ fontWeight: 800 }}>Geofence Alerts</div>
+              {geofenceMode === "BOUNDS" ? (
+                <div style={{ fontSize: 12, opacity: 0.85 }}>
+                  Bounds: {formatBounds(geofenceBounds)}{" "}
+                  <span style={{ opacity: 0.8 }}>
+                    ({isGeofenceLocked ? "locked" : "unlocked"})
+                  </span>
+                </div>
+              ) : (
+                <div style={{ fontSize: 12, opacity: 0.85 }}>
+                  Mode: circle (center + radius)
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <select
+                value={geofenceMode}
+                onChange={(e) => {
+                  const mode = e.target.value as GeofenceMode;
+                  setGeofenceMode(mode);
+
+                  // when switching to bounds, initialize bounds from current view + push to backend
+                  if (mode === "BOUNDS") {
+                    const b = calculateBoundsFromCenterAndRadius(
+                      mapCenterRef.current,
+                      mapRadiusRef.current
+                    );
+                    applyBoundsToBackend({
+                      minLat: b.minLat,
+                      maxLat: b.maxLat,
+                      minLon: b.minLon,
+                      maxLon: b.maxLon,
+                    });
+                  } else {
+                    // switching back to circle: backend follows view automatically in handleMapViewStateChange,
+                    // but we can force a sync immediately
+                    const b = calculateBoundsFromCenterAndRadius(
+                      mapCenterRef.current,
+                      mapRadiusRef.current
+                    );
+                    wsClientRef.current?.setBounds({
+                      minLat: b.minLat,
+                      maxLat: b.maxLat,
+                      minLon: b.minLon,
+                      maxLon: b.maxLon,
+                    });
+                  }
+                }}
+                style={{
+                  padding: "6px 10px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(255,255,255,0.25)",
+                  background: "rgba(0,0,0,0.25)",
+                  color: "white",
+                  outline: "none",
+                }}
+                title="Geofence mode"
+              >
+                <option value="CIRCLE">Circle</option>
+                <option value="BOUNDS">Bounds</option>
+              </select>
+
+              {geofenceMode === "BOUNDS" && (
+                <>
+                  <button
+                    onClick={() => setIsGeofenceLocked((v) => !v)}
+                    style={{
+                      background: "transparent",
+                      color: "white",
+                      border: "1px solid rgba(255,255,255,0.25)",
+                      borderRadius: 8,
+                      padding: "6px 10px",
+                      cursor: "pointer",
+                      fontSize: 12,
+                      fontWeight: 700,
+                    }}
+                    title="Lock/unlock bounds so panning/zooming won't change the geofence"
+                  >
+                    {isGeofenceLocked ? "Locked" : "Unlocked"}
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      const b = calculateBoundsFromCenterAndRadius(
+                        mapCenterRef.current,
+                        mapRadiusRef.current
+                      );
+                      applyBoundsToBackend({
+                        minLat: b.minLat,
+                        maxLat: b.maxLat,
+                        minLon: b.minLon,
+                        maxLon: b.maxLon,
+                      });
+                    }}
+                    style={{
+                      background: "transparent",
+                      color: "white",
+                      border: "1px solid rgba(255,255,255,0.25)",
+                      borderRadius: 8,
+                      padding: "6px 10px",
+                      cursor: "pointer",
+                      fontSize: 12,
+                      fontWeight: 700,
+                    }}
+                    title="Set bounds from current view and push to backend"
+                  >
+                    Use view
+                  </button>
+                </>
+              )}
+
+              <button
+                onClick={() => setGeofenceAlerts([])}
+                style={{
+                  background: "transparent",
+                  color: "white",
+                  border: "1px solid rgba(255,255,255,0.25)",
+                  borderRadius: 8,
+                  padding: "6px 10px",
+                  cursor: "pointer",
+                  fontSize: 12,
+                }}
+                title="Clear alerts"
+              >
+                Clear
+              </button>
+            </div>
           </div>
 
           <div style={{ padding: 12, overflowY: "auto" }}>
@@ -839,9 +1032,7 @@ function App() {
                   >
                     {a.type}
                   </span>
-                  <span
-                    style={{ overflow: "hidden", textOverflow: "ellipsis" }}
-                  >
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
                     {a.callsign ? `${a.callsign} (${a.icao24})` : a.icao24}
                   </span>
                   <span style={{ textAlign: "right", opacity: 0.9 }}>
@@ -957,9 +1148,8 @@ function App() {
               <div className="info-item">
                 <span className="label">Status:</span>
                 <span
-                  className={`value ${
-                    selectedAircraft.onGround ? "on-ground" : "airborne"
-                  }`}
+                  className={`value ${selectedAircraft.onGround ? "on-ground" : "airborne"
+                    }`}
                 >
                   {selectedAircraft.onGround ? "ON GROUND" : "AIRBORNE"}
                 </span>
