@@ -48,10 +48,16 @@ export function getAircraftColor(type: AircraftType): [number, number, number] {
 }
 
 export function getVerticalTrend(aircraft: Aircraft): VerticalTrend {
-  if (aircraft.verticalRate > VERTICAL_RATE_THRESHOLD_MPS) {
+  return getVerticalTrendFromVerticalRate(aircraft.verticalRate);
+}
+
+export function getVerticalTrendFromVerticalRate(
+  verticalRate: number
+): VerticalTrend {
+  if (verticalRate > VERTICAL_RATE_THRESHOLD_MPS) {
     return "CLIMBING";
   }
-  if (aircraft.verticalRate < -VERTICAL_RATE_THRESHOLD_MPS) {
+  if (verticalRate < -VERTICAL_RATE_THRESHOLD_MPS) {
     return "DESCENDING";
   }
   return "LEVEL";

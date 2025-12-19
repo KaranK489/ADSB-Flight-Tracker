@@ -1,4 +1,5 @@
 import { Aircraft, Position, AircraftType } from '../types/aircraft';
+import { getVerticalTrend, getVerticalTrendFromVerticalRate } from './aircraftUtils';
 
 export interface CollisionWarning {
   aircraft1: Aircraft;
@@ -23,6 +24,9 @@ export interface CollisionSettings {
 const EARTH_RADIUS = 6371000;
 const NM_TO_METERS = 1852; 
 const FT_TO_METERS = 0.3048;
+const COARSE_CPA_STEP_SECONDS = 10;
+const FINE_CPA_STEP_SECONDS = 1;
+const CPA_REFINE_WINDOW_SECONDS = 10;
 
 
 function haversineDistance(pos1: Position, pos2: Position): number {
@@ -160,7 +164,12 @@ export function calculateCPA(
       heading: ((aircraft2.heading + headingVar2) % 360 + 360) % 360
     };
 
-    for (let t = 0; t <= timeHorizon; t += 10) {
+    let localMinDistance = Infinity;
+    let localMinTime = 0;
+    let localMinHorizontal = 0;
+    let localMinVertical = 0;
+
+    for (let t = 0; t <= timeHorizon; t += COARSE_CPA_STEP_SECONDS) {
       const pos1 = predictPosition(modAircraft1, t);
       const pos2 = predictPosition(modAircraft2, t);
 
@@ -168,12 +177,38 @@ export function calculateCPA(
       const verticalDist = Math.abs(pos1.altitude - pos2.altitude);
       const totalDist = Math.sqrt(horizontalDist * horizontalDist + verticalDist * verticalDist);
 
-      if (totalDist < minDistance) {
-        minDistance = totalDist;
-        minTime = t;
-        minHorizontal = horizontalDist;
-        minVertical = verticalDist;
+      if (totalDist < localMinDistance) {
+        localMinDistance = totalDist;
+        localMinTime = t;
+        localMinHorizontal = horizontalDist;
+        localMinVertical = verticalDist;
       }
+    }
+
+    const refineStart = Math.max(0, localMinTime - CPA_REFINE_WINDOW_SECONDS);
+    const refineEnd = Math.min(timeHorizon, localMinTime + CPA_REFINE_WINDOW_SECONDS);
+
+    for (let t = refineStart; t <= refineEnd; t += FINE_CPA_STEP_SECONDS) {
+      const pos1 = predictPosition(modAircraft1, t);
+      const pos2 = predictPosition(modAircraft2, t);
+
+      const horizontalDist = haversineDistance(pos1, pos2);
+      const verticalDist = Math.abs(pos1.altitude - pos2.altitude);
+      const totalDist = Math.sqrt(horizontalDist * horizontalDist + verticalDist * verticalDist);
+
+      if (totalDist < localMinDistance) {
+        localMinDistance = totalDist;
+        localMinTime = t;
+        localMinHorizontal = horizontalDist;
+        localMinVertical = verticalDist;
+      }
+    }
+
+    if (localMinDistance < minDistance) {
+      minDistance = localMinDistance;
+      minTime = localMinTime;
+      minHorizontal = localMinHorizontal;
+      minVertical = localMinVertical;
     }
   }
 
@@ -195,6 +230,7 @@ function calculateMLRiskAdjustment(
   timeToCPA: number
 ): number {
   let adjustment = 0;
+  const verticalSepThreshold = 1000 * FT_TO_METERS;
   
   const speedDiff = Math.abs(aircraft1.velocity - aircraft2.velocity);
   const avgSpeed = (aircraft1.velocity + aircraft2.velocity) / 2;
@@ -213,10 +249,24 @@ function calculateMLRiskAdjustment(
     adjustment += 3;
   }
   
-  const bothClimbing = aircraft1.verticalRate > 2 && aircraft2.verticalRate > 2;
-  const bothDescending = aircraft1.verticalRate < -2 && aircraft2.verticalRate < -2;
-  if ((bothClimbing || bothDescending) && verticalSep < 1000) {
+  const trend1 = getVerticalTrend(aircraft1);
+  const trend2 = getVerticalTrend(aircraft2);
+  const bothClimbing = trend1 === "CLIMBING" && trend2 === "CLIMBING";
+  const bothDescending = trend1 === "DESCENDING" && trend2 === "DESCENDING";
+  if ((bothClimbing || bothDescending) && verticalSep < verticalSepThreshold) {
     adjustment += 4;
+  }
+
+  const altitudeDelta = aircraft1.position.altitude - aircraft2.position.altitude;
+  const relativeVerticalRate = aircraft1.verticalRate - aircraft2.verticalRate;
+  const verticalClosureTrend = getVerticalTrendFromVerticalRate(relativeVerticalRate);
+
+  if (verticalClosureTrend !== "LEVEL") {
+    if (altitudeDelta * relativeVerticalRate < 0 && verticalSep < verticalSepThreshold * 1.5) {
+      adjustment += 4;
+    } else if (altitudeDelta * relativeVerticalRate > 0 && verticalSep < verticalSepThreshold) {
+      adjustment -= 3;
+    }
   }
   
   if (timeToCPA < 30 && horizontalSep < 3000) {
