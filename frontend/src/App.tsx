@@ -156,6 +156,7 @@ function App() {
   const mapCenterRef = useRef(mapCenter);
   const mapRadiusRef = useRef(mapRadius);
   const collisionSettingsRef = useRef(collisionSettings);
+  const collisionWarningsRef = useRef<CollisionWarning[]>([]);
   const geofenceModeRef = useRef(geofenceMode);
   const geofenceBoundsRef = useRef(geofenceBounds);
   const wsClientRef = useRef<ReturnType<
@@ -220,6 +221,10 @@ function App() {
   useEffect(() => {
     collisionSettingsRef.current = collisionSettings;
   }, [collisionSettings]);
+
+  useEffect(() => {
+    collisionWarningsRef.current = collisionWarnings;
+  }, [collisionWarnings]);
 
   useEffect(() => {
     geofenceModeRef.current = geofenceMode;
@@ -524,10 +529,12 @@ function App() {
       detectCollisionsBackend(usableAircraft, currentCollisionSettings)
         .then((warnings) => {
           setCollisionWarnings(warnings);
+          collisionWarningsRef.current = warnings;
         })
         .catch((error) => {
           console.error("Collision detection error:", error);
           setCollisionWarnings([]);
+          collisionWarningsRef.current = [];
         });
 
       setGeofenceAlerts((prevAlerts) => {
@@ -575,7 +582,7 @@ function App() {
       // Record snapshot if recording
       const recordingStatus = sessionRecorder.getRecordingStatus();
       if (recordingStatus.isRecording) {
-        // sessionRecorder.recordSnapshot(liveAircraft, warnings);
+        sessionRecorder.recordSnapshot(liveAircraft, collisionWarningsRef.current);
       }
     });
 

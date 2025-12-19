@@ -47,7 +47,11 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({
   };
 
   const handleStartRecording = () => {
-    const name = sessionName.trim() || `Session ${new Date().toLocaleString()}`;
+    const name = sessionName.trim();
+    if (!name) {
+      alert("Please enter a session name");
+      return;
+    }
     sessionRecorder.startRecording(name);
     setSessionName("");
   };
@@ -135,15 +139,17 @@ export const RecordingPanel: React.FC<RecordingPanelProps> = ({
             <div className="start-recording">
               <input
                 type="text"
-                placeholder="Session name (optional)"
+                placeholder="Session name (required)"
                 value={sessionName}
                 onChange={(e) => setSessionName(e.target.value)}
                 className="session-name-input"
                 maxLength={50}
+                required
               />
               <button
                 onClick={handleStartRecording}
                 className="btn btn-record"
+                disabled={!sessionName.trim()}
                 style={{
                   display: "flex",
                   alignItems: "center",

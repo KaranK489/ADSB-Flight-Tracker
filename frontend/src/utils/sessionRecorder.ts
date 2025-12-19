@@ -26,6 +26,7 @@ class SessionRecorder {
   private db: IDBDatabase | null = null;
   private isRecording = false;
   private currentSessionId: string | null = null;
+  private currentSessionName: string = '';
   private currentSnapshots: SessionSnapshot[] = [];
   private sessionStartTime: number = 0;
 
@@ -51,18 +52,19 @@ class SessionRecorder {
     });
   }
 
-  startRecording(sessionName?: string): void {
+  startRecording(sessionName: string): void {
     if (this.isRecording) {
       console.warn('Recording already in progress');
       return;
     }
 
     this.currentSessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    this.currentSessionName = sessionName;
     this.currentSnapshots = [];
     this.sessionStartTime = Date.now();
     this.isRecording = true;
 
-    console.log(`✅ Recording started: ${sessionName || this.currentSessionId}`);
+    console.log(`✅ Recording started: ${sessionName}`);
   }
 
   recordSnapshot(aircraft: Aircraft[], collisionWarnings: CollisionWarning[]): void {
@@ -77,7 +79,7 @@ class SessionRecorder {
     this.currentSnapshots.push(snapshot);
   }
 
-  async stopRecording(sessionName?: string): Promise<RecordedSession | null> {
+  async stopRecording(): Promise<RecordedSession | null> {
     if (!this.isRecording || !this.currentSessionId) {
       console.warn('No recording in progress');
       return null;
@@ -86,7 +88,7 @@ class SessionRecorder {
     const endTime = Date.now();
     const session: RecordedSession = {
       id: this.currentSessionId,
-      name: sessionName || `Session ${new Date(this.sessionStartTime).toLocaleString()}`,
+      name: this.currentSessionName,
       startTime: this.sessionStartTime,
       endTime: endTime,
       duration: endTime - this.sessionStartTime,
@@ -99,6 +101,7 @@ class SessionRecorder {
 
     this.isRecording = false;
     this.currentSessionId = null;
+    this.currentSessionName = '';
     this.currentSnapshots = [];
     this.sessionStartTime = 0;
 
