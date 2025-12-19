@@ -404,9 +404,8 @@ function App() {
       } catch (error: any) {
         const errorMessage =
           error.name === "AbortError"
-            ? `Connection timeout - backend did not respond within ${
-                BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-              } seconds`
+            ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+            } seconds`
             : error.message || "Failed to connect to backend";
 
         setIsCheckingConnection(false);
@@ -470,9 +469,8 @@ function App() {
     } catch (error: any) {
       const errorMessage =
         error.name === "AbortError"
-          ? `Connection timeout - backend did not respond within ${
-              BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-            } seconds`
+          ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+          } seconds`
           : error.message || "Failed to connect to backend";
 
       setIsCheckingConnection(false);
@@ -577,17 +575,17 @@ function App() {
         geofenceModeRef.current === "BOUNDS"
           ? geofenceBoundsRef.current
           : (() => {
-              const b = calculateBoundsFromCenterAndRadius(
-                mapCenterRef.current,
-                mapRadiusRef.current
-              );
-              return {
-                minLat: b.minLat,
-                maxLat: b.maxLat,
-                minLon: b.minLon,
-                maxLon: b.maxLon,
-              };
-            })();
+            const b = calculateBoundsFromCenterAndRadius(
+              mapCenterRef.current,
+              mapRadiusRef.current
+            );
+            return {
+              minLat: b.minLat,
+              maxLat: b.maxLat,
+              minLon: b.minLon,
+              maxLon: b.maxLon,
+            };
+          })();
       client.setBounds(normalizeBounds(initialBounds));
 
       const unsubscribe = client.onSnapshot((liveAircraft) => {
@@ -933,8 +931,8 @@ function App() {
         ? "N"
         : "S"
       : value >= 0
-      ? "E"
-      : "W";
+        ? "E"
+        : "W";
     return `${absValue.toFixed(
       DISPLAY_CONFIG.COORDINATE_DECIMAL_PLACES
     )}°${direction}`;
@@ -1370,9 +1368,8 @@ function App() {
               <div className="info-item">
                 <span className="label">Status:</span>
                 <span
-                  className={`value ${
-                    selectedAircraft.onGround ? "on-ground" : "airborne"
-                  }`}
+                  className={`value ${selectedAircraft.onGround ? "on-ground" : "airborne"
+                    }`}
                 >
                   {selectedAircraft.onGround ? "ON GROUND" : "AIRBORNE"}
                 </span>

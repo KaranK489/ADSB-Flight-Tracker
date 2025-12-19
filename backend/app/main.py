@@ -7,6 +7,7 @@ This module provides:
 - Optional OpenSky-backed WebSocket streaming endpoint (legacy)
 """
 
+import os
 import asyncio
 import logging
 from typing import List, Optional, Any, Dict
@@ -39,13 +40,54 @@ logging.basicConfig(
 
 logger = logging.getLogger("adsb-backend")
 
-# Initialize FastAPI app
+
+def get_database_url() -> str:
+    """
+    Prefer DATABASE_URL. Fall back to PG_DSN.
+    """
+    database_url = os.getenv("DATABASE_URL") or os.getenv("PG_DSN")
+    if not database_url:
+        raise RuntimeError("Set DATABASE_URL or PG_DSN (postgresql://user:pass@host:port/dbname)")
+    return database_url
+
+
+def connect_db():
+    return psycopg2.connect(get_database_url(), connect_timeout=5)
+
+
+def init_schema() -> None:
+    """
+    Ensure the aircraft_latest table exists (minimal schema used by the app).
+    """
+    ddl = """
+    CREATE TABLE IF NOT EXISTS aircraft_latest (
+      icao24 TEXT PRIMARY KEY,
+      callsign TEXT,
+      last_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+      lat DOUBLE PRECISION,
+      lon DOUBLE PRECISION,
+      alt_m DOUBLE PRECISION,
+      ground_speed_mps DOUBLE PRECISION,
+      track_deg DOUBLE PRECISION,
+      vertical_rate_mps DOUBLE PRECISION,
+      source TEXT
+    );
+    CREATE INDEX IF NOT EXISTS aircraft_latest_last_seen_idx
+      ON aircraft_latest (last_seen DESC);
+    """
+    with connect_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(ddl)
+        conn.commit()
+
+
+# -------------------- FastAPI app --------------------
+
 app = FastAPI(
     title="ADS-B Tracking Backend",
-    description="Backend API for real-time aircraft tracking and collision detection",
+    description="Backend API for aircraft tracking and collision detection (DB-backed).",
 )
 
-# Configure CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -318,11 +360,7 @@ async def websocket_aircraft(websocket: WebSocket):
                 parsed = parse_opensky_response(raw_response)
 
                 await websocket.send_json(
-                    {
-                        "type": "snapshot",
-                        "time": parsed.get("time"),
-                        "aircraft": parsed.get("aircraft", []),
-                    }
+                    {"type": "snapshot", "time": None, "aircraft": rows}
                 )
             except Exception:
                 logger.error("[WebSocket] Error fetching/sending aircraft data", exc_info=True)
