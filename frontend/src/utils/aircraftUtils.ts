@@ -1,5 +1,8 @@
-import { Aircraft, AircraftType } from "../types/aircraft";
+import { Aircraft, AircraftType, VerticalTrend } from "../types/aircraft";
 import { defaultTheme } from "../config/markerTheme";
+
+const VERTICAL_RATE_THRESHOLD_MPS = (300 * 0.3048) / 60;
+const VERTICAL_TREND_TINT_STRENGTH = 0.35;
 
 export function classifyAircraftType(category: number): AircraftType {
   // Category codes:
@@ -42,6 +45,61 @@ export function classifyAircraftType(category: number): AircraftType {
  */
 export function getAircraftColor(type: AircraftType): [number, number, number] {
   return defaultTheme.aircraft.fill[type];
+}
+
+export function getVerticalTrend(aircraft: Aircraft): VerticalTrend {
+  if (aircraft.verticalRate > VERTICAL_RATE_THRESHOLD_MPS) {
+    return "CLIMBING";
+  }
+  if (aircraft.verticalRate < -VERTICAL_RATE_THRESHOLD_MPS) {
+    return "DESCENDING";
+  }
+  return "LEVEL";
+}
+
+export function getVerticalTrendArrow(trend: VerticalTrend): string {
+  switch (trend) {
+    case "CLIMBING":
+      return "^";
+    case "DESCENDING":
+      return "v";
+    default:
+      return ">";
+  }
+}
+
+export function getVerticalTrendColor(
+  trend: VerticalTrend
+): [number, number, number] {
+  switch (trend) {
+    case "CLIMBING":
+      return defaultTheme.verticalTrend.climbing;
+    case "DESCENDING":
+      return defaultTheme.verticalTrend.descending;
+    default:
+      return defaultTheme.verticalTrend.level;
+  }
+}
+
+export function applyVerticalTrendTint(
+  baseColor: [number, number, number],
+  trend: VerticalTrend
+): [number, number, number] {
+  const tint = getVerticalTrendColor(trend);
+  return [
+    Math.round(
+      baseColor[0] * (1 - VERTICAL_TREND_TINT_STRENGTH) +
+        tint[0] * VERTICAL_TREND_TINT_STRENGTH
+    ),
+    Math.round(
+      baseColor[1] * (1 - VERTICAL_TREND_TINT_STRENGTH) +
+        tint[1] * VERTICAL_TREND_TINT_STRENGTH
+    ),
+    Math.round(
+      baseColor[2] * (1 - VERTICAL_TREND_TINT_STRENGTH) +
+        tint[2] * VERTICAL_TREND_TINT_STRENGTH
+    ),
+  ];
 }
 
 export function getAircraftSize(type: AircraftType): number {

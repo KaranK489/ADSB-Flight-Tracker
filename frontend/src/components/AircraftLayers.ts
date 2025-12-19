@@ -1,6 +1,13 @@
 import { ScatterplotLayer, PathLayer, TextLayer } from "@deck.gl/layers";
 import { Aircraft, PredictedTrajectory } from "../types/aircraft";
-import { getAircraftColor, getAircraftSize } from "../utils/aircraftUtils";
+import {
+  applyVerticalTrendTint,
+  getAircraftColor,
+  getAircraftSize,
+  getVerticalTrend,
+  getVerticalTrendArrow,
+  getVerticalTrendColor,
+} from "../utils/aircraftUtils";
 import { trajectoryToPath } from "../utils/trajectoryUtils";
 import { defaultTheme } from "../config/markerTheme";
 
@@ -39,17 +46,19 @@ export function createAircraftLayer(
     },
 
     getFillColor: (d: Aircraft) => {
-      const color = getAircraftColor(d.type);
       if (highlightedAircraft.has(d.icao24)) {
         return [...theme.aircraft.stroke.highlighted, 255];
       }
+      const baseColor =
+        d.icao24 === selectedAircraft
+          ? theme.aircraft.stroke.selected
+          : getAircraftColor(d.type);
+      const color = applyVerticalTrendTint(baseColor, getVerticalTrend(d));
       const opacity =
         d.icao24 === selectedAircraft
           ? Math.floor(theme.aircraft.opacity.selected * 255)
           : Math.floor(theme.aircraft.opacity.default * 255);
-      return d.icao24 === selectedAircraft
-        ? [...theme.aircraft.stroke.selected, opacity]
-        : [...color, opacity];
+      return [...color, opacity];
     },
 
     getLineColor: (d: Aircraft) => {
@@ -76,7 +85,7 @@ export function createAircraftLayer(
       ),
       getRadius: [selectedAircraft, Array.from(highlightedAircraft).join(",")],
       getFillColor: [
-        aircraft.map((a) => a.type),
+        aircraft.map((a) => `${a.type}-${a.verticalRate}`),
         selectedAircraft,
         Array.from(highlightedAircraft).join(","),
       ],
@@ -84,6 +93,57 @@ export function createAircraftLayer(
         selectedAircraft,
         Array.from(highlightedAircraft).join(","),
       ],
+    },
+  });
+}
+
+export function createVerticalTrendLayer(
+  aircraft: Aircraft[],
+  selectedAircraft: string | null = null,
+  highlightedAircraft: Set<string> = new Set()
+) {
+  const theme = defaultTheme;
+
+  return new TextLayer({
+    id: "vertical-trend-layer",
+    data: aircraft,
+    pickable: false,
+    visible: true,
+
+    getPosition: (d: Aircraft) => [
+      d.position.longitude,
+      d.position.latitude,
+      d.position.altitude + 120,
+    ],
+
+    getText: (d: Aircraft) => getVerticalTrendArrow(getVerticalTrend(d)),
+
+    getSize: (d: Aircraft) => {
+      if (highlightedAircraft.has(d.icao24)) {
+        return theme.label.font.sizes.highlighted - 2;
+      }
+      return d.icao24 === selectedAircraft
+        ? theme.label.font.sizes.selected - 2
+        : theme.label.font.sizes.default - 2;
+    },
+
+    getColor: (d: Aircraft) => [
+      ...getVerticalTrendColor(getVerticalTrend(d)),
+      230,
+    ],
+
+    getAngle: 0,
+    getTextAnchor: "middle",
+    getAlignmentBaseline: "bottom",
+    fontFamily: theme.label.font.family,
+    fontWeight: theme.label.font.weight,
+    outlineWidth: theme.label.outline.width,
+    outlineColor: theme.label.outline.color,
+
+    updateTriggers: {
+      getText: aircraft.map((a) => `${a.icao24}-${a.verticalRate}`),
+      getSize: [selectedAircraft, Array.from(highlightedAircraft).join(",")],
+      getColor: aircraft.map((a) => a.verticalRate),
     },
   });
 }

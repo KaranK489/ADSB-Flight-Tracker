@@ -24,6 +24,7 @@ import {
   calculateZoomFromRadius,
   calculateBoundsFromCenterAndRadius,
 } from "./utils/mapboxUtils";
+import { getVerticalTrend, getVerticalTrendArrow } from "./utils/aircraftUtils";
 import {
   MAPBOX_CONFIG,
   BACKEND_CONFIG,
@@ -775,6 +776,12 @@ function App() {
   }
 
   const filteredAircraft = aircraft.filter((ac) => selectedTypes.has(ac.type));
+  const selectedAircraftTrend = selectedAircraft
+    ? getVerticalTrend(selectedAircraft)
+    : null;
+  const selectedAircraftTrendArrow = selectedAircraftTrend
+    ? getVerticalTrendArrow(selectedAircraftTrend)
+    : "";
 
   const formatCoordinate = (value: number, isLatitude: boolean): string => {
     const absValue = Math.abs(value);
@@ -1190,6 +1197,14 @@ function App() {
                 <span className="label">Vertical Rate:</span>
                 <span className="value">
                   {Math.round(selectedAircraft.verticalRate * 196.85)} ft/min
+                </span>
+              </div>
+              <div className="info-item">
+                <span className="label">Vertical Trend:</span>
+                <span className="value">
+                  {selectedAircraftTrend
+                    ? `${selectedAircraftTrendArrow} ${selectedAircraftTrend}`
+                    : "UNKNOWN"}
                 </span>
               </div>
               <div className="info-item">

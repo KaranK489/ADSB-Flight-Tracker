@@ -7,6 +7,8 @@ export enum AircraftType {
   UNKNOWN = 'UNKNOWN'
 }
 
+export type VerticalTrend = 'CLIMBING' | 'DESCENDING' | 'LEVEL';
+
 export interface Position {
   longitude: number;
   latitude: number;

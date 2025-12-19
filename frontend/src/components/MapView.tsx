@@ -12,8 +12,14 @@ import {
   createTrajectoryConeLayer,
   createFlightPathLayer,
   createLabelLayer,
+  createVerticalTrendLayer,
 } from "./AircraftLayers";
-import { isInBounds, filterAircraft } from "../utils/aircraftUtils";
+import {
+  filterAircraft,
+  getVerticalTrend,
+  getVerticalTrendArrow,
+  isInBounds,
+} from "../utils/aircraftUtils";
 import { generateTrajectoryCone } from "../utils/trajectoryUtils";
 import { defaultTheme } from "../config/markerTheme";
 import { MAP_CONFIG } from "../config/constants";
@@ -195,6 +201,14 @@ export const MapView: React.FC<MapViewProps> = ({
       )
     );
 
+    layerList.push(
+      createVerticalTrendLayer(
+        visibleAircraft,
+        selectedAircraft,
+        highlightedAircraft
+      )
+    );
+
     if (showLabels) {
       layerList.push(
         createLabelLayer(
@@ -250,6 +264,8 @@ export const MapView: React.FC<MapViewProps> = ({
           const theme = defaultTheme;
           const altitudeFt = Math.round(aircraft.position.altitude * 3.28084);
           const speedKts = Math.round(aircraft.velocity * 1.94384);
+          const verticalTrend = getVerticalTrend(aircraft);
+          const verticalArrow = getVerticalTrendArrow(verticalTrend);
           return {
             html: `
               <div style="background: ${
@@ -266,6 +282,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 Altitude: ${altitudeFt} ft<br/>
                 Speed: ${speedKts} kts<br/>
                 Heading: ${Math.round(aircraft.heading)}°<br/>
+                Trend: ${verticalArrow} ${verticalTrend}<br/>
                 ${
                   aircraft.onGround
                     ? `<span style="color: ${theme.tooltip.status.onGround};">ON GROUND</span>`

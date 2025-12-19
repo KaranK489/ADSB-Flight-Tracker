@@ -47,6 +47,12 @@ export interface MarkerTheme {
     pathSelected: [number, number, number, number]; // RGBA for selected aircraft path
   };
 
+  verticalTrend: {
+    climbing: [number, number, number];
+    descending: [number, number, number];
+    level: [number, number, number];
+  };
+
   // Tooltip styling
   tooltip: {
     background: string;
@@ -104,6 +110,11 @@ export const lightTheme: MarkerTheme = {
     cone: [255, 255, 0, 255], // Bright yellow trajectory cones
     path: [100, 100, 100, 100], // Gray flight paths
     pathSelected: [0, 255, 0, 255], // Green for selected aircraft path
+  },
+  verticalTrend: {
+    climbing: [60, 179, 113], // Green
+    descending: [243, 156, 18], // Orange
+    level: [120, 120, 120], // Gray
   },
   tooltip: {
     background: "rgba(255, 255, 255, 0.95)",
