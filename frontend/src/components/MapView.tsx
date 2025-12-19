@@ -12,14 +12,8 @@ import {
   createTrajectoryConeLayer,
   createFlightPathLayer,
   createLabelLayer,
-  createVerticalTrendLayer,
 } from "./AircraftLayers";
-import {
-  filterAircraft,
-  getVerticalTrend,
-  getVerticalTrendArrow,
-  isInBounds,
-} from "../utils/aircraftUtils";
+import { isInBounds, filterAircraft } from "../utils/aircraftUtils";
 import { generateTrajectoryCone } from "../utils/trajectoryUtils";
 import { defaultTheme } from "../config/markerTheme";
 import { MAP_CONFIG } from "../config/constants";
@@ -151,7 +145,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
     return aircraftToPredict
       .filter((a) => !a.onGround && a.velocity > 50)
-      .map((a) => generateTrajectoryCone(a, 120, 30)) // Reduced from 300 to 120 seconds (2 minutes instead of 5)
+      .map((a) => generateTrajectoryCone(a, 300, 30))
       .flat();
   }, [visibleAircraft, showTrajectories, selectedAircraft]);
 
@@ -175,8 +169,7 @@ export const MapView: React.FC<MapViewProps> = ({
     const layerList = [];
 
     if (showFlightPaths) {
-      // layerList.push(createFlightPathLayer(flightPaths, showFlightPaths));
-      layerList.push(createFlightPathLayer(flightPaths, showFlightPaths, selectedAircraft));
+      layerList.push(createFlightPathLayer(flightPaths, showFlightPaths));
     }
 
     if (showTrajectories && trajectories.length > 0) {
@@ -198,14 +191,6 @@ export const MapView: React.FC<MapViewProps> = ({
         selectedAircraft,
         highlightedAircraft,
         handleAircraftClick
-      )
-    );
-
-    layerList.push(
-      createVerticalTrendLayer(
-        visibleAircraft,
-        selectedAircraft,
-        highlightedAircraft
       )
     );
 
@@ -264,8 +249,6 @@ export const MapView: React.FC<MapViewProps> = ({
           const theme = defaultTheme;
           const altitudeFt = Math.round(aircraft.position.altitude * 3.28084);
           const speedKts = Math.round(aircraft.velocity * 1.94384);
-          const verticalTrend = getVerticalTrend(aircraft);
-          const verticalArrow = getVerticalTrendArrow(verticalTrend);
           return {
             html: `
               <div style="background: ${
@@ -282,7 +265,6 @@ export const MapView: React.FC<MapViewProps> = ({
                 Altitude: ${altitudeFt} ft<br/>
                 Speed: ${speedKts} kts<br/>
                 Heading: ${Math.round(aircraft.heading)}°<br/>
-                Trend: ${verticalArrow} ${verticalTrend}<br/>
                 ${
                   aircraft.onGround
                     ? `<span style="color: ${theme.tooltip.status.onGround};">ON GROUND</span>`
@@ -301,14 +283,14 @@ export const MapView: React.FC<MapViewProps> = ({
     >
       <Map
         mapboxAccessToken={mapboxToken}
-        mapStyle="mapbox://styles/mapbox/satellite-streets-v12"
-        style={{ width: "100%", height: "100%", opacity: 0.4 }}
+        mapStyle="mapbox://styles/mapbox/standard"
+        style={{ width: "100%", height: "100%", opacity: 0.25 }}
         terrain={{ source: "mapbox-dem", exaggeration: 1.5 }}
         projection={{ name: "globe" }}
         fog={{
           range: [0.8, 8],
-          color: "#0a0a0a",
-          "horizon-blend": 0.05,
+          color: "#ccc",
+          "horizon-blend": 0.1,
         }}
       />
     </DeckGL>
