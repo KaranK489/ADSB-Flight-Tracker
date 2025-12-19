@@ -1,5 +1,7 @@
 import { Aircraft } from "../types/aircraft";
 import { classifyAircraftType } from "./aircraftUtils";
+import { CollisionWarning, CollisionSettings } from "./collisionDetection";
+import { BACKEND_CONFIG } from "../config/constants";
 
 // Backend aircraft record type (from backend WebSocket/HTTP payloads)
 interface BackendAircraft {
@@ -88,4 +90,38 @@ export function transformBackendAircraft(
     type: type,
     category: category,
   };
+}
+
+/**
+ * Call backend API to detect collisions
+ */
+export async function detectCollisionsBackend(
+  aircraft: Aircraft[],
+  settings: CollisionSettings
+): Promise<CollisionWarning[]> {
+  const backendUrl = import.meta.env.VITE_BACKEND_URL || BACKEND_CONFIG.DEFAULT_URL;
+  
+  try {
+    const response = await fetch(`${backendUrl}/api/detect-collisions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        aircraft: aircraft,
+        settings: settings,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Backend collision detection failed: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    return data.warnings || [];
+  } catch (error) {
+    console.error("Error calling backend collision detection:", error);
+    // Fallback to empty array on error
+    return [];
+  }
 }

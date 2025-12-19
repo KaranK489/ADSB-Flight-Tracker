@@ -9,10 +9,10 @@ import { PlaybackControls } from "./components/PlaybackControls";
 import { BackendErrorScreen } from "./components/BackendErrorScreen";
 import { Aircraft, AircraftType } from "./types/aircraft";
 import {
-  detectCollisions,
   CollisionWarning,
   CollisionSettings,
 } from "./utils/collisionDetection";
+import { detectCollisionsBackend } from "./utils/apiUtils";
 import { sessionRecorder, RecordedSession } from "./utils/sessionRecorder";
 import { sessionPlayer } from "./utils/sessionPlayer";
 import { createAircraftWebSocketClient } from "./utils/aircraftWebSocket";
@@ -492,9 +492,18 @@ function App() {
           Number.isFinite(ac.position.altitude)
       );
 
+      // Call backend for collision detection
       const currentCollisionSettings = collisionSettingsRef.current;
-      const warnings = detectCollisions(usableAircraft, currentCollisionSettings);
-      setCollisionWarnings(warnings);
+      // const warnings = detectCollisionsBackend(usableAircraft, currentCollisionSettings);
+      // setCollisionWarnings(warnings);
+      detectCollisionsBackend(usableAircraft, currentCollisionSettings)
+        .then((warnings) => {
+          setCollisionWarnings(warnings);
+        })
+        .catch((error) => {
+          console.error("Collision detection error:", error);
+          setCollisionWarnings([]);
+        });
 
       setGeofenceAlerts((prevAlerts) => {
         const nextAlerts = [...prevAlerts];
@@ -541,7 +550,7 @@ function App() {
       // Record snapshot if recording
       const recordingStatus = sessionRecorder.getRecordingStatus();
       if (recordingStatus.isRecording) {
-        sessionRecorder.recordSnapshot(liveAircraft, warnings);
+        // sessionRecorder.recordSnapshot(liveAircraft, warnings);
       }
     });
 

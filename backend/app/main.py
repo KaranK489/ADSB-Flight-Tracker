@@ -16,12 +16,15 @@ from dotenv import load_dotenv
 env_path = Path(__file__).parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect  # noqa: E402
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from pydantic import BaseModel
+from typing import List, Dict, Any, Optional
 
 from app.opensky_client import OpenSkyClient  # noqa: E402
 from app.raw_logger import init_db, log_raw_opensky_response  # noqa: E402
 from app.aircraft_parser import parse_opensky_response  # noqa: E402
+from app.collision_detection import detect_collisions  # noqa: E402
 
 # Initialize FastAPI app
 app = FastAPI(
@@ -59,6 +62,59 @@ async def startup_event() -> None:
 @app.get("/")
 async def root():
     return {"message": "ads-b tracking and collision warning backend"}
+
+
+class CollisionSettings(BaseModel):
+    maxHorizontalSeparation: float
+    maxVerticalSeparation: float
+    predictionHorizon: float
+    coneHalfAngle: float
+    distanceSensitivity: float
+    timeSensitivity: float
+
+
+class Position(BaseModel):
+    latitude: float
+    longitude: float
+    altitude: float
+
+
+class AircraftRequest(BaseModel):
+    icao24: str
+    callsign: str
+    position: Position
+    velocity: float
+    heading: float
+    verticalRate: float
+    onGround: bool
+    lastContact: float
+    type: str
+    category: int
+
+
+class DetectCollisionsRequest(BaseModel):
+    aircraft: List[AircraftRequest]
+    settings: CollisionSettings
+
+
+@app.post("/api/detect-collisions")
+async def detect_collisions_endpoint(request: DetectCollisionsRequest):
+    """
+    Detect potential collisions between aircraft.
+    
+    This endpoint runs the collision detection algorithm on the backend.
+    """
+    try:
+        # Convert Pydantic models to dictionaries
+        aircraft_dicts = [ac.dict() for ac in request.aircraft]
+        settings_dict = request.settings.dict()
+        
+        # Run collision detection
+        warnings = detect_collisions(aircraft_dicts, settings_dict)
+        
+        return {"warnings": warnings}
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Collision detection error: {str(exc)}")
 
 
 @app.websocket("/ws/aircraft")
