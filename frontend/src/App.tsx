@@ -50,7 +50,12 @@ type GeofenceAlert = {
   distanceMeters: number;
 };
 
-type Bounds = { minLat: number; maxLat: number; minLon: number; maxLon: number };
+type Bounds = {
+  minLat: number;
+  maxLat: number;
+  minLon: number;
+  maxLon: number;
+};
 type GeofenceMode = "CIRCLE" | "BOUNDS";
 type WsStatus = "connecting" | "connected" | "reconnecting" | "disconnected";
 
@@ -132,7 +137,12 @@ function App() {
       MAP_CONFIG.DEFAULT_CENTER,
       defaultRadiusKm
     );
-    return { minLat: b.minLat, maxLat: b.maxLat, minLon: b.minLon, maxLon: b.maxLon };
+    return {
+      minLat: b.minLat,
+      maxLat: b.maxLat,
+      minLon: b.minLon,
+      maxLon: b.maxLon,
+    };
   });
 
   const [geofenceAlerts, setGeofenceAlerts] = useState<GeofenceAlert[]>([]);
@@ -248,7 +258,12 @@ function App() {
       const centerLat = mapCenterRef.current.latitude;
       const centerLon = mapCenterRef.current.longitude;
       const radiusMeters = mapRadiusRef.current * 1000;
-      const distanceMeters = haversineMeters(centerLat, centerLon, acLat, acLon);
+      const distanceMeters = haversineMeters(
+        centerLat,
+        centerLon,
+        acLat,
+        acLon
+      );
       return { isInside: distanceMeters <= radiusMeters, distanceMeters };
     }
 
@@ -282,21 +297,24 @@ function App() {
     else if (radiusKm <= 300) maxPoints = 45;
     else maxPoints = 30;
 
-    if (aircraftCount >= 300) maxPoints = Math.max(18, Math.floor(maxPoints * 0.4));
-    else if (aircraftCount >= 200) maxPoints = Math.max(22, Math.floor(maxPoints * 0.55));
-    else if (aircraftCount >= 120) maxPoints = Math.max(26, Math.floor(maxPoints * 0.7));
+    if (aircraftCount >= 300)
+      maxPoints = Math.max(18, Math.floor(maxPoints * 0.4));
+    else if (aircraftCount >= 200)
+      maxPoints = Math.max(22, Math.floor(maxPoints * 0.55));
+    else if (aircraftCount >= 120)
+      maxPoints = Math.max(26, Math.floor(maxPoints * 0.7));
 
     const envCap = import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS
       ? parseInt(import.meta.env.VITE_MAX_FLIGHT_PATH_POINTS, 10)
       : null;
 
-    if (envCap && Number.isFinite(envCap)) maxPoints = Math.min(maxPoints, envCap);
+    if (envCap && Number.isFinite(envCap))
+      maxPoints = Math.min(maxPoints, envCap);
 
     return maxPoints;
   };
 
   const getMinMoveMeters = (radiusKm: number, aircraftCount: number) => {
-
     let minMove: number;
 
     if (radiusKm <= 25) minMove = 75;
@@ -358,7 +376,7 @@ function App() {
           BACKEND_CONFIG.CONNECTION_TIMEOUT
         );
 
-        const response = await fetch(`${BACKEND_URL}/`, {
+        const response = await fetch(`${BACKEND_URL}/health`, {
           signal: controller.signal,
           method: "GET",
         });
@@ -376,8 +394,9 @@ function App() {
       } catch (error: any) {
         const errorMessage =
           error.name === "AbortError"
-            ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-            } seconds`
+            ? `Connection timeout - backend did not respond within ${
+                BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+              } seconds`
             : error.message || "Failed to connect to backend";
 
         setIsCheckingConnection(false);
@@ -423,7 +442,7 @@ function App() {
         BACKEND_CONFIG.CONNECTION_TIMEOUT
       );
 
-      const response = await fetch(`${BACKEND_URL}/`, {
+      const response = await fetch(`${BACKEND_URL}/health`, {
         signal: controller.signal,
         method: "GET",
       });
@@ -441,8 +460,9 @@ function App() {
     } catch (error: any) {
       const errorMessage =
         error.name === "AbortError"
-          ? `Connection timeout - backend did not respond within ${BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
-          } seconds`
+          ? `Connection timeout - backend did not respond within ${
+              BACKEND_CONFIG.CONNECTION_TIMEOUT / 1000
+            } seconds`
           : error.message || "Failed to connect to backend";
 
       setIsCheckingConnection(false);
@@ -470,12 +490,17 @@ function App() {
       geofenceModeRef.current === "BOUNDS"
         ? geofenceBoundsRef.current
         : (() => {
-          const b = calculateBoundsFromCenterAndRadius(
-            mapCenterRef.current,
-            mapRadiusRef.current
-          );
-          return { minLat: b.minLat, maxLat: b.maxLat, minLon: b.minLon, maxLon: b.maxLon };
-        })();
+            const b = calculateBoundsFromCenterAndRadius(
+              mapCenterRef.current,
+              mapRadiusRef.current
+            );
+            return {
+              minLat: b.minLat,
+              maxLat: b.maxLat,
+              minLon: b.minLon,
+              maxLon: b.maxLon,
+            };
+          })();
     client.setBounds(normalizeBounds(initialBounds));
 
     const unsubscribe = client.onSnapshot((liveAircraft) => {
@@ -577,12 +602,19 @@ function App() {
         const lon = ac.position.longitude;
         const alt = ac.position.altitude;
 
-        if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(alt)) {
+        if (
+          !Number.isFinite(lat) ||
+          !Number.isFinite(lon) ||
+          !Number.isFinite(alt)
+        ) {
           continue;
         }
 
         const existingPath = updated.get(ac.icao24) || [];
-        const last = existingPath.length > 0 ? existingPath[existingPath.length - 1] : null;
+        const last =
+          existingPath.length > 0
+            ? existingPath[existingPath.length - 1]
+            : null;
 
         if (last) {
           const lastLon = last[0];
@@ -661,7 +693,9 @@ function App() {
           maxLon: bounds.maxLon,
         });
       } else {
-        wsClientRef.current.setBounds(normalizeBounds(geofenceBoundsRef.current));
+        wsClientRef.current.setBounds(
+          normalizeBounds(geofenceBoundsRef.current)
+        );
       }
     },
     [isGeofenceLocked]
@@ -760,9 +794,22 @@ function App() {
 
   if (isCheckingMapbox) {
     return (
-      <div className="app" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div
+        className="app"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
         <div style={{ textAlign: "center", color: "white" }}>
-          <div style={{ marginBottom: 16, display: "flex", justifyContent: "center" }}>
+          <div
+            style={{
+              marginBottom: 16,
+              display: "flex",
+              justifyContent: "center",
+            }}
+          >
             <MapIcon size={32} />
           </div>
           <h2>Validating Mapbox token...</h2>
@@ -773,9 +820,22 @@ function App() {
 
   if (isCheckingConnection) {
     return (
-      <div className="app" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div
+        className="app"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
         <div style={{ textAlign: "center", color: "white" }}>
-          <div style={{ marginBottom: 16, display: "flex", justifyContent: "center" }}>
+          <div
+            style={{
+              marginBottom: 16,
+              display: "flex",
+              justifyContent: "center",
+            }}
+          >
             <Loader2 size={32} className="animate-spin" />
           </div>
           <h2>Connecting to backend...</h2>
@@ -799,8 +859,8 @@ function App() {
         ? "N"
         : "S"
       : value >= 0
-        ? "E"
-        : "W";
+      ? "E"
+      : "W";
     return `${absValue.toFixed(
       DISPLAY_CONFIG.COORDINATE_DECIMAL_PLACES
     )}°${direction}`;
@@ -819,14 +879,18 @@ function App() {
         <div className="app-header-content">
           <div className="app-header-title">
             <h1>Real-Time Aircraft Tracking</h1>
-            <p className="subtitle">ADS-B Live Visualization with Flight Path Prediction</p>
+            <p className="subtitle">
+              ADS-B Live Visualization with Flight Path Prediction
+            </p>
           </div>
 
           <div className="app-header-info" style={{ display: "flex", gap: 16 }}>
             <span className="map-info">
               Center: {formatCoordinate(mapCenter.latitude, true)},{" "}
               {formatCoordinate(mapCenter.longitude, false)} | Radius:{" "}
-              {(mapRadius * 0.621371).toFixed(DISPLAY_CONFIG.RADIUS_DECIMAL_PLACES)}{" "}
+              {(mapRadius * 0.621371).toFixed(
+                DISPLAY_CONFIG.RADIUS_DECIMAL_PLACES
+              )}{" "}
               {DISPLAY_CONFIG.RADIUS_UNIT}
             </span>
 
@@ -867,7 +931,9 @@ function App() {
                 </button>
               </div>
               {searchError && (
-                <div style={{ fontSize: 12, color: "#FF6B6B" }}>{searchError}</div>
+                <div style={{ fontSize: 12, color: "#FF6B6B" }}>
+                  {searchError}
+                </div>
               )}
             </div>
           </div>
@@ -893,8 +959,10 @@ function App() {
             }}
           >
             {wsStatus === "connecting" && "Connecting to live feed..."}
-            {wsStatus === "reconnecting" && "Live feed dropped — reconnecting (showing last snapshot)."}
-            {wsStatus === "disconnected" && "Live feed disconnected (showing last snapshot)."}
+            {wsStatus === "reconnecting" &&
+              "Live feed dropped — reconnecting (showing last snapshot)."}
+            {wsStatus === "disconnected" &&
+              "Live feed disconnected (showing last snapshot)."}
           </div>
         )}
 
@@ -1100,7 +1168,9 @@ function App() {
                   >
                     {a.type}
                   </span>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <span
+                    style={{ overflow: "hidden", textOverflow: "ellipsis" }}
+                  >
                     {a.callsign ? `${a.callsign} (${a.icao24})` : a.icao24}
                   </span>
                   <span style={{ textAlign: "right", opacity: 0.9 }}>
@@ -1167,7 +1237,10 @@ function App() {
 
         {selectedAircraft && (
           <div className="aircraft-info-panel">
-            <button className="close-btn" onClick={() => setSelectedAircraft(null)}>
+            <button
+              className="close-btn"
+              onClick={() => setSelectedAircraft(null)}
+            >
               <X size={20} />
             </button>
             <h2>Aircraft Details</h2>
@@ -1200,7 +1273,9 @@ function App() {
               </div>
               <div className="info-item">
                 <span className="label">Heading:</span>
-                <span className="value">{Math.round(selectedAircraft.heading)}°</span>
+                <span className="value">
+                  {Math.round(selectedAircraft.heading)}°
+                </span>
               </div>
               <div className="info-item">
                 <span className="label">Vertical Rate:</span>
@@ -1219,7 +1294,9 @@ function App() {
               <div className="info-item">
                 <span className="label">Status:</span>
                 <span
-                  className={`value ${selectedAircraft.onGround ? "on-ground" : "airborne"}`}
+                  className={`value ${
+                    selectedAircraft.onGround ? "on-ground" : "airborne"
+                  }`}
                 >
                   {selectedAircraft.onGround ? "ON GROUND" : "AIRBORNE"}
                 </span>

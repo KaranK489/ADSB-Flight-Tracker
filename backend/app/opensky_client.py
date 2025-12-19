@@ -7,13 +7,14 @@ This module handles:
 - Retry logic for handling rate limit errors
 """
 
-import os
 import time
 import requests
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 from threading import Lock
 from fastapi import HTTPException
+
+from app.config import settings
 
 
 class OpenSkyAuth:
@@ -22,8 +23,8 @@ class OpenSkyAuth:
     def __init__(
         self, client_id: Optional[str] = None, client_secret: Optional[str] = None
     ):
-        self.client_id = client_id or os.getenv("OPENSKY_CLIENT_ID")
-        self.client_secret = client_secret or os.getenv("OPENSKY_CLIENT_SECRET")
+        self.client_id = client_id or settings.opensky_client_id
+        self.client_secret = client_secret or settings.opensky_client_secret
         self.access_token: Optional[str] = None
         self.token_expires_at: Optional[datetime] = None
         self.lock = Lock()

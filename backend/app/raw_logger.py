@@ -2,7 +2,6 @@
 Raw OpenSky API response logging to PostgreSQL.
 
 This module provides:
-- `init_db()` to ensure the `opensky_raw_logs` table (and indexes) exist.
 - `log_raw_opensky_response(bounds, raw_response)` to insert a row per API call.
 
 The design is intentionally simple and robust:
@@ -13,63 +12,15 @@ The design is intentionally simple and robust:
 
 from __future__ import annotations
 
-import os
+import logging
+import traceback
 from typing import Any, Dict
 
-import psycopg2
 from psycopg2.extras import Json
 
+from app.db_connection import get_connection
 
-def _get_db_params() -> Dict[str, Any]:
-    """
-    Read DB connection parameters from environment variables, with sensible defaults
-    for local development (matching docker-compose.yml).
-    """
-    return {
-        "host": os.getenv("DB_HOST", "postgres"),
-        "port": int(os.getenv("DB_PORT", "5432")),
-        "dbname": os.getenv("DB_NAME", "opensky_logs"),
-        "user": os.getenv("DB_USER", "opensky"),
-        "password": os.getenv("DB_PASSWORD", "opensky_password"),
-    }
-
-
-def init_db() -> None:
-    """
-    Ensure the `opensky_raw_logs` table and basic indexes exist.
-
-    This is safe to call multiple times on startup.
-    """
-    try:
-        conn = psycopg2.connect(**_get_db_params())
-        conn.autocommit = True
-        try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS opensky_raw_logs (
-                        id BIGSERIAL PRIMARY KEY,
-                        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                        opensky_time BIGINT,
-                        lamin DOUBLE PRECISION,
-                        lamax DOUBLE PRECISION,
-                        lomin DOUBLE PRECISION,
-                        lomax DOUBLE PRECISION,
-                        raw_json JSONB NOT NULL
-                    );
-
-                    CREATE INDEX IF NOT EXISTS idx_opensky_raw_logs_created_at
-                        ON opensky_raw_logs (created_at);
-
-                    CREATE INDEX IF NOT EXISTS idx_opensky_raw_logs_opensky_time
-                        ON opensky_raw_logs (opensky_time);
-                    """
-                )
-        finally:
-            conn.close()
-    except Exception as exc:  # noqa: BLE001
-        # Failing to initialize logging storage should not bring the app down.
-        print(f"[RawLogger] Failed to initialize database schema: {exc}")
+logger = logging.getLogger(__name__)
 
 
 def log_raw_opensky_response(
@@ -82,10 +33,19 @@ def log_raw_opensky_response(
         bounds: Dict with keys `lamin`, `lamax`, `lomin`, `lomax`.
         raw_response: Parsed JSON response from OpenSky (`dict`).
     """
+    opensky_time = raw_response.get("time") if raw_response else None
+
     try:
-        conn = psycopg2.connect(**_get_db_params())
+        logger.debug("[DB Connection] Attempting to get database connection...")
+        conn = get_connection()
+
         try:
+            # Check connection status
+            logger.debug(f"[DB Connection] Connection status - closed: {conn.closed}")
+
             with conn.cursor() as cur:
+                logger.debug("[DB Insert] Cursor created, preparing data...")
+
                 opensky_time = raw_response.get("time")
                 lamin = (
                     float(bounds.get("lamin"))
@@ -129,9 +89,48 @@ def log_raw_opensky_response(
                         Json(raw_response),
                     ),
                 )
+                logger.debug(f"[DB Insert] Row count affected: {cur.rowcount}")
+
+            logger.debug("[DB Transaction] Committing transaction...")
             conn.commit()
+        except Exception as inner_exc:  # noqa: BLE001
+            logger.error(
+                f"[DB Transaction] Error during INSERT or commit: {inner_exc}",
+                exc_info=True,
+            )
+            # Rollback on error before closing
+            logger.debug("[DB Transaction] Attempting to rollback transaction...")
+            try:
+                conn.rollback()
+            except Exception as rollback_exc:  # noqa: BLE001
+                logger.error(
+                    f"[DB Transaction] Failed to rollback transaction: {rollback_exc}",
+                    exc_info=True,
+                )
+            raise inner_exc
         finally:
-            conn.close()
+            logger.debug("[DB Connection] Closing database connection...")
+            try:
+                conn.close()
+                logger.debug("[DB Connection] Database connection closed successfully")
+            except Exception as close_exc:  # noqa: BLE001
+                logger.error(
+                    f"[DB Connection] Error closing connection: {close_exc}",
+                    exc_info=True,
+                )
     except Exception as exc:  # noqa: BLE001
         # Logging failures should never break the real-time pipeline.
-        print(f"[RawLogger] Failed to insert raw OpenSky response: {exc}")
+        logger.error(
+            f"[DB Insert] Failed to insert raw OpenSky response: {exc}",
+            exc_info=True,
+            extra={
+                "exception_type": type(exc).__name__,
+                "exception_message": str(exc),
+                "bounds": bounds,
+                "opensky_time": opensky_time,
+                "raw_response_keys": list(raw_response.keys())
+                if isinstance(raw_response, dict)
+                else None,
+            },
+        )
+        logger.debug(f"[DB Insert] Full traceback:\n{traceback.format_exc()}")

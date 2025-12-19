@@ -8,13 +8,6 @@ services:
       - "8000:8000"
     env_file:
       - ./backend/.env
-    environment:
-      - DEBUG=True
-      - DB_HOST=postgres
-      - DB_PORT=5432
-      - DB_NAME=opensky_logs
-      - DB_USER=opensky
-      - DB_PASSWORD=opensky_password
     volumes:
       - ./backend/app:/app/app
       - ./backend/pyproject.toml:/app/pyproject.toml

@@ -6,25 +6,24 @@ from the OpenSky Network API.
 """
 
 import asyncio
-from pathlib import Path
-
-# Load environment variables from .env file before importing other modules
-# This ensures environment variables are available when modules are imported
-from dotenv import load_dotenv
-
-# Look for .env file in the backend directory
-env_path = Path(__file__).parent.parent / ".env"
-load_dotenv(dotenv_path=env_path)
+import logging
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from pydantic import BaseModel
-from typing import List, Dict, Any, Optional
-
+from typing import List
 from app.opensky_client import OpenSkyClient  # noqa: E402
-from app.raw_logger import init_db, log_raw_opensky_response  # noqa: E402
+from app.raw_logger import log_raw_opensky_response  # noqa: E402
+from app.db_connection import create_schema  # noqa: E402
 from app.aircraft_parser import parse_opensky_response  # noqa: E402
 from app.collision_detection import detect_collisions  # noqa: E402
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
 
 # Initialize FastAPI app
 app = FastAPI(
@@ -41,7 +40,7 @@ app.add_middleware(
 )
 
 opensky_client = OpenSkyClient(
-    max_requests_per_second=8,
+    max_requests_per_second=5,
     max_requests_per_minute=50,
 )
 
@@ -51,17 +50,32 @@ async def startup_event() -> None:
     """
     FastAPI startup hook to initialize the raw logging database schema.
 
-    This runs in a background thread so it does not block the event loop.
+    This runs asynchronously in the background and does not block server startup.
     """
-    try:
-        await asyncio.to_thread(init_db)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[Startup] Failed to initialize raw logging database: {exc}")
+    async def init_db():
+        try:
+            # Run schema creation in a thread pool to avoid blocking
+            await asyncio.to_thread(create_schema)
+        except Exception as exc:  # noqa: BLE001
+            logging.error(f"[Startup] Failed to initialize raw logging database: {exc}", exc_info=True)
+
+    # Start as background task - don't block server startup
+    asyncio.create_task(init_db())
 
 
 @app.get("/")
 async def root():
     return {"message": "ads-b tracking and collision warning backend"}
+
+
+@app.get("/health")
+async def health_check():
+    """
+    Lightweight health check endpoint that responds immediately.
+    
+    This endpoint does not check database connectivity to ensure fast response times.
+    """
+    return {"status": "healthy", "service": "ads-b-backend"}
 
 
 class CollisionSettings(BaseModel):
@@ -187,14 +201,30 @@ async def websocket_aircraft(websocket: WebSocket):
                 )
 
                 # Fire-and-forget logging of the raw OpenSky response to PostgreSQL.
+                logging.debug(
+                    f"[WebSocket] Initiating database logging: "
+                    f"bounds={bounds}, "
+                    f"raw_response_time={raw_response.get('time') if isinstance(raw_response, dict) else None}, "
+                    f"raw_response_keys={list(raw_response.keys()) if isinstance(raw_response, dict) else 'not_dict'}"
+                )
                 try:
+                    logging.info("[WebSocket] Calling log_raw_opensky_response in thread pool...")
                     await asyncio.to_thread(
                         log_raw_opensky_response,
                         bounds=bounds,
                         raw_response=raw_response,
                     )
+                    logging.debug("[WebSocket] Database logging call completed successfully")
                 except Exception as log_exc:  # noqa: BLE001
-                    print(f"[WebSocket] Error logging raw OpenSky response: {log_exc}")
+                    logging.error(
+                        f"[WebSocket] Error logging raw OpenSky response: {log_exc}",
+                        exc_info=True,
+                        extra={
+                            "exception_type": type(log_exc).__name__,
+                            "exception_message": str(log_exc),
+                            "bounds": bounds,
+                        }
+                    )
 
                 parsed = parse_opensky_response(raw_response)
 
@@ -207,7 +237,7 @@ async def websocket_aircraft(websocket: WebSocket):
                 )
             except Exception as exc:
                 # Log server-side and attempt to notify the client
-                print(f"[WebSocket] Error fetching or sending aircraft data: {exc}")
+                logging.error(f"[WebSocket] Error fetching or sending aircraft data: {exc}", exc_info=True)
                 await websocket.send_json(
                     {
                         "type": "error",
@@ -224,4 +254,4 @@ async def websocket_aircraft(websocket: WebSocket):
         await asyncio.gather(receiver(), sender())
     except WebSocketDisconnect:
         # Client disconnected; just exit cleanly
-        print("[WebSocket] Client disconnected from /ws/aircraft")
+        logging.info("[WebSocket] Client disconnected from /ws/aircraft")
