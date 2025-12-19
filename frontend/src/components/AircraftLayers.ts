@@ -286,9 +286,8 @@ export function createLabelLayer(
     ],
 
     getText: (d: Aircraft) => {
-      const callsign = d.callsign.trim() || d.icao24;
-      const altitude = Math.round((d.position.altitude * 3.28084) / 100);
-      return `${callsign}\nFL${altitude}`;
+      const callsign = d.callsign.trim();
+      return callsign || d.icao24;
     },
 
     getSize: (d: Aircraft) => {
@@ -320,7 +319,7 @@ export function createLabelLayer(
     onClick: onClick,
 
     updateTriggers: {
-      getText: aircraft.map((a) => `${a.callsign}-${a.position.altitude}`),
+      getText: aircraft.map((a) => `${a.callsign}-${a.icao24}`),
       getSize: [selectedAircraft, Array.from(highlightedAircraft).join(",")],
       getColor: [selectedAircraft, Array.from(highlightedAircraft).join(",")],
     },
