@@ -11,6 +11,22 @@ from typing import Dict, List, Any, Optional, Tuple
 EARTH_RADIUS = 6371000  # meters
 NM_TO_METERS = 1852
 FT_TO_METERS = 0.3048
+COARSE_CPA_STEP_SECONDS = 10
+FINE_CPA_STEP_SECONDS = 1
+CPA_REFINE_WINDOW_SECONDS = 10
+VERTICAL_RATE_TREND_MPS = (300 * FT_TO_METERS) / 60
+
+
+def get_vertical_trend_from_vertical_rate(vertical_rate: float) -> str:
+    if vertical_rate > VERTICAL_RATE_TREND_MPS:
+        return "CLIMBING"
+    if vertical_rate < -VERTICAL_RATE_TREND_MPS:
+        return "DESCENDING"
+    return "LEVEL"
+
+
+def get_vertical_trend(aircraft: Dict[str, Any]) -> str:
+    return get_vertical_trend_from_vertical_rate(aircraft["verticalRate"])
 
 
 def haversine_distance(pos1: Dict[str, float], pos2: Dict[str, float]) -> float:
@@ -146,19 +162,53 @@ def calculate_cpa(
             "heading": ((aircraft2["heading"] + heading_var2) % 360 + 360) % 360,
         }
 
-        for t in range(0, int(time_horizon) + 1, 10):
-            pos1 = predict_position(mod_aircraft1, float(t))
-            pos2 = predict_position(mod_aircraft2, float(t))
+        local_min_distance = float("inf")
+        local_min_time = 0.0
+        local_min_horizontal = 0.0
+        local_min_vertical = 0.0
+
+        t = 0.0
+        while t <= time_horizon:
+            pos1 = predict_position(mod_aircraft1, t)
+            pos2 = predict_position(mod_aircraft2, t)
 
             horizontal_dist = haversine_distance(pos1, pos2)
             vertical_dist = abs(pos1["altitude"] - pos2["altitude"])
             total_dist = math.sqrt(horizontal_dist**2 + vertical_dist**2)
 
-            if total_dist < min_distance:
-                min_distance = total_dist
-                min_time = t
-                min_horizontal = horizontal_dist
-                min_vertical = vertical_dist
+            if total_dist < local_min_distance:
+                local_min_distance = total_dist
+                local_min_time = t
+                local_min_horizontal = horizontal_dist
+                local_min_vertical = vertical_dist
+
+            t += COARSE_CPA_STEP_SECONDS
+
+        refine_start = max(0.0, local_min_time - CPA_REFINE_WINDOW_SECONDS)
+        refine_end = min(time_horizon, local_min_time + CPA_REFINE_WINDOW_SECONDS)
+
+        t = refine_start
+        while t <= refine_end:
+            pos1 = predict_position(mod_aircraft1, t)
+            pos2 = predict_position(mod_aircraft2, t)
+
+            horizontal_dist = haversine_distance(pos1, pos2)
+            vertical_dist = abs(pos1["altitude"] - pos2["altitude"])
+            total_dist = math.sqrt(horizontal_dist**2 + vertical_dist**2)
+
+            if total_dist < local_min_distance:
+                local_min_distance = total_dist
+                local_min_time = t
+                local_min_horizontal = horizontal_dist
+                local_min_vertical = vertical_dist
+
+            t += FINE_CPA_STEP_SECONDS
+
+        if local_min_distance < min_distance:
+            min_distance = local_min_distance
+            min_time = local_min_time
+            min_horizontal = local_min_horizontal
+            min_vertical = local_min_vertical
 
     return {
         "time": min_time,
@@ -177,6 +227,7 @@ def calculate_ml_risk_adjustment(
 ) -> float:
     """Calculate ML-based risk adjustment."""
     adjustment = 0.0
+    vertical_sep_threshold = 1000 * FT_TO_METERS
 
     speed_diff = abs(aircraft1["velocity"] - aircraft2["velocity"])
     avg_speed = (aircraft1["velocity"] + aircraft2["velocity"]) / 2
@@ -200,12 +251,32 @@ def calculate_ml_risk_adjustment(
     ):
         adjustment += 3
 
-    both_climbing = aircraft1["verticalRate"] > 2 and aircraft2["verticalRate"] > 2
-    both_descending = (
-        aircraft1["verticalRate"] < -2 and aircraft2["verticalRate"] < -2
-    )
-    if (both_climbing or both_descending) and vertical_sep < 1000:
+    trend1 = get_vertical_trend(aircraft1)
+    trend2 = get_vertical_trend(aircraft2)
+    both_climbing = trend1 == "CLIMBING" and trend2 == "CLIMBING"
+    both_descending = trend1 == "DESCENDING" and trend2 == "DESCENDING"
+    if (both_climbing or both_descending) and vertical_sep < vertical_sep_threshold:
         adjustment += 4
+
+    altitude_delta = (
+        aircraft1["position"]["altitude"] - aircraft2["position"]["altitude"]
+    )
+    relative_vertical_rate = aircraft1["verticalRate"] - aircraft2["verticalRate"]
+    vertical_closure_trend = get_vertical_trend_from_vertical_rate(
+        relative_vertical_rate
+    )
+
+    if vertical_closure_trend != "LEVEL":
+        if (
+            altitude_delta * relative_vertical_rate < 0
+            and vertical_sep < vertical_sep_threshold * 1.5
+        ):
+            adjustment += 4
+        elif (
+            altitude_delta * relative_vertical_rate > 0
+            and vertical_sep < vertical_sep_threshold
+        ):
+            adjustment -= 3
 
     if time_to_cpa < 30 and horizontal_sep < 3000:
         adjustment += 10
@@ -350,4 +421,3 @@ def detect_collisions(
 
     warnings.sort(key=lambda x: x["riskPercentage"], reverse=True)
     return warnings
-
