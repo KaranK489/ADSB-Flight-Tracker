@@ -3,16 +3,20 @@ import { classifyAircraftType } from "./aircraftUtils";
 import { CollisionWarning, CollisionSettings } from "./collisionDetection";
 import { BACKEND_CONFIG } from "../config/constants";
 
-// Backend aircraft record type (from backend WebSocket/HTTP payloads)
+// Backend aircraft record type (from backend REST/WebSocket payloads)
 interface BackendAircraft {
   icao24: string;
   callsign: string | null;
-  lat: number;
-  lon: number;
-  altitude_m: number | null;
-  speed_mps: number | null;
-  heading_deg: number | null;
-  vertical_rate_mps: number | null;
+  lat: number | null;
+  lon: number | null;
+  last_seen?: string | null;
+  alt_m?: number | null;
+  ground_speed_mps?: number | null;
+  track_deg?: number | null;
+  vertical_rate_mps?: number | null;
+  altitude_m?: number | null;
+  speed_mps?: number | null;
+  heading_deg?: number | null;
 }
 
 // Infer aircraft category from speed and altitude
@@ -61,10 +65,17 @@ export function transformBackendAircraft(
     return null;
   }
 
-  const altitude = backendAc.altitude_m ?? 0;
-  const velocity = backendAc.speed_mps ?? 0;
-  const heading = backendAc.heading_deg ?? 0;
+  const altitude = backendAc.alt_m ?? backendAc.altitude_m ?? 0;
+  const velocity = backendAc.ground_speed_mps ?? backendAc.speed_mps ?? 0;
+  const heading = backendAc.track_deg ?? backendAc.heading_deg ?? 0;
   const verticalRate = backendAc.vertical_rate_mps ?? 0;
+
+  const lastSeenMs = backendAc.last_seen
+    ? Date.parse(backendAc.last_seen)
+    : Number.NaN;
+  const lastContact = Number.isFinite(lastSeenMs)
+    ? lastSeenMs / 1000
+    : Date.now() / 1000;
 
   // Infer if aircraft is on ground (altitude < 100m or very low speed)
   // But don't filter out - just mark it
@@ -86,7 +97,7 @@ export function transformBackendAircraft(
     heading: ((heading % 360) + 360) % 360, // Normalize to 0-360
     verticalRate: verticalRate,
     onGround: onGround,
-    lastContact: Date.now() / 1000, // Current timestamp
+    lastContact: lastContact,
     type: type,
     category: category,
   };

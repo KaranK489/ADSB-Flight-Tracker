@@ -18,7 +18,7 @@ export const MAP_CONFIG = {
 
 // Backend API Configuration
 export const BACKEND_CONFIG = {
-  DEFAULT_URL: "http://localhost:8000",
+  DEFAULT_URL: "http://127.0.0.1:8000",
   // Default bounds for Chicago area (matches backend defaults)
   DEFAULT_BOUNDS: {
     minLat: 41.0,

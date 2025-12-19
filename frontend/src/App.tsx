@@ -12,7 +12,7 @@ import {
   CollisionWarning,
   CollisionSettings,
 } from "./utils/collisionDetection";
-import { detectCollisionsBackend } from "./utils/apiUtils";
+import { detectCollisionsBackend, transformBackendAircraft } from "./utils/apiUtils";
 import { sessionRecorder, RecordedSession } from "./utils/sessionRecorder";
 import { sessionPlayer } from "./utils/sessionPlayer";
 import { createAircraftWebSocketClient } from "./utils/aircraftWebSocket";
@@ -32,12 +32,15 @@ import {
   AIRCRAFT_TYPE_DEFAULTS,
   DISPLAY_CONFIG,
   MAP_CONFIG,
+  FETCH_CONFIG,
 } from "./config/constants";
 
 const MAPBOX_TOKEN =
   import.meta.env.VITE_MAPBOX_TOKEN || MAPBOX_CONFIG.DEFAULT_TOKEN;
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL || BACKEND_CONFIG.DEFAULT_URL;
+const USE_WEBSOCKET = false;
+const LIVE_POLL_SECONDS = 15;
 
 type GeofenceEventType = "ENTER" | "EXIT";
 
@@ -289,7 +292,9 @@ function App() {
   const applyBoundsToBackend = (bounds: Bounds) => {
     const normalized = normalizeBounds(bounds);
     setGeofenceBounds(normalized);
-    wsClientRef.current?.setBounds(normalized);
+    if (USE_WEBSOCKET) {
+      wsClientRef.current?.setBounds(normalized);
+    }
   };
 
   const getAdaptiveMaxPoints = (radiusKm: number, aircraftCount: number) => {
@@ -480,35 +485,11 @@ function App() {
     sessionRecorder.initDB().catch(console.error);
   }, []);
 
-  // WebSocket-based live data stream (single source of truth)
+  // Live data stream (REST polling by default)
   useEffect(() => {
     if (backendError || isCheckingConnection || isReplayMode) return;
 
-    const client = createAircraftWebSocketClient(BACKEND_URL);
-    wsClientRef.current = client;
-
-    const unsubStatus = client.onStatus((status) => setWsStatus(status));
-    client.connect();
-
-    // On first connect, push initial bounds depending on mode
-    const initialBounds =
-      geofenceModeRef.current === "BOUNDS"
-        ? geofenceBoundsRef.current
-        : (() => {
-            const b = calculateBoundsFromCenterAndRadius(
-              mapCenterRef.current,
-              mapRadiusRef.current
-            );
-            return {
-              minLat: b.minLat,
-              maxLat: b.maxLat,
-              minLon: b.minLon,
-              maxLon: b.maxLon,
-            };
-          })();
-    client.setBounds(normalizeBounds(initialBounds));
-
-    const unsubscribe = client.onSnapshot((liveAircraft) => {
+    const handleLiveSnapshot = (liveAircraft: Aircraft[]) => {
       setAircraft(liveAircraft);
 
       // Update flight paths (adaptive + decimation)
@@ -524,8 +505,6 @@ function App() {
 
       // Call backend for collision detection
       const currentCollisionSettings = collisionSettingsRef.current;
-      // const warnings = detectCollisionsBackend(usableAircraft, currentCollisionSettings);
-      // setCollisionWarnings(warnings);
       detectCollisionsBackend(usableAircraft, currentCollisionSettings)
         .then((warnings) => {
           setCollisionWarnings(warnings);
@@ -584,15 +563,102 @@ function App() {
       if (recordingStatus.isRecording) {
         sessionRecorder.recordSnapshot(liveAircraft, collisionWarningsRef.current);
       }
-    });
+    };
+
+    if (USE_WEBSOCKET) {
+      const client = createAircraftWebSocketClient(BACKEND_URL);
+      wsClientRef.current = client;
+
+      const unsubStatus = client.onStatus((status) => setWsStatus(status));
+      client.connect();
+
+      // On first connect, push initial bounds depending on mode
+      const initialBounds =
+        geofenceModeRef.current === "BOUNDS"
+          ? geofenceBoundsRef.current
+          : (() => {
+              const b = calculateBoundsFromCenterAndRadius(
+                mapCenterRef.current,
+                mapRadiusRef.current
+              );
+              return {
+                minLat: b.minLat,
+                maxLat: b.maxLat,
+                minLon: b.minLon,
+                maxLon: b.maxLon,
+              };
+            })();
+      client.setBounds(normalizeBounds(initialBounds));
+
+      const unsubscribe = client.onSnapshot((liveAircraft) => {
+        handleLiveSnapshot(liveAircraft);
+      });
+
+      return () => {
+        unsubscribe();
+        unsubStatus();
+        client.disconnect();
+        wsClientRef.current = null;
+      };
+    }
+
+    wsClientRef.current = null;
+    setWsStatus("connecting");
+
+    let cancelled = false;
+    let pollTimer: number | null = null;
+    let hadSuccess = false;
+
+    const pollLiveAircraft = async () => {
+      if (cancelled) return;
+      try {
+        const response = await fetch(
+          `${BACKEND_URL}/api/aircraft/live?seconds=${LIVE_POLL_SECONDS}`,
+          { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Live fetch failed: ${response.status} ${response.statusText}`
+          );
+        }
+
+        const data = await response.json();
+        if (!Array.isArray(data)) {
+          throw new Error("Live response was not an array");
+        }
+
+        const liveAircraft: Aircraft[] = [];
+        for (const backendAc of data) {
+          const transformed = transformBackendAircraft(backendAc);
+          if (transformed) liveAircraft.push(transformed);
+        }
+
+        console.info(`[Live] Received ${liveAircraft.length} aircraft`);
+        setWsStatus("connected");
+        hadSuccess = true;
+        handleLiveSnapshot(liveAircraft);
+      } catch (error) {
+        console.error("[Live] Failed to fetch aircraft:", error);
+        setWsStatus(hadSuccess ? "reconnecting" : "disconnected");
+      } finally {
+        if (!cancelled) {
+          pollTimer = window.setTimeout(
+            pollLiveAircraft,
+            FETCH_CONFIG.AIRCRAFT_UPDATE_INTERVAL
+          );
+        }
+      }
+    };
+
+    pollLiveAircraft();
 
     return () => {
-      unsubscribe();
-      unsubStatus();
-      client.disconnect();
-      wsClientRef.current = null;
+      cancelled = true;
+      if (pollTimer) window.clearTimeout(pollTimer);
+      setWsStatus("disconnected");
     };
-  }, [backendError, isCheckingConnection, isReplayMode]);
+  }, [backendError, isCheckingConnection, isReplayMode, USE_WEBSOCKET]);
 
   const updateFlightPaths = (aircraftData: Aircraft[]) => {
     const radiusKm = mapRadiusRef.current;
@@ -678,16 +744,19 @@ function App() {
       setMapCenter(center);
       setMapRadius(radius);
 
-      if (!wsClientRef.current) return;
+      const wsClient = wsClientRef.current;
+      const canSendBounds = USE_WEBSOCKET && wsClient;
 
       if (geofenceModeRef.current === "CIRCLE") {
         const bounds = calculateBoundsFromCenterAndRadius(center, radius);
-        wsClientRef.current.setBounds({
-          minLat: bounds.minLat,
-          maxLat: bounds.maxLat,
-          minLon: bounds.minLon,
-          maxLon: bounds.maxLon,
-        });
+        if (canSendBounds) {
+          wsClient.setBounds({
+            minLat: bounds.minLat,
+            maxLat: bounds.maxLat,
+            minLon: bounds.minLon,
+            maxLon: bounds.maxLon,
+          });
+        }
         return;
       }
 
@@ -699,13 +768,11 @@ function App() {
           minLon: bounds.minLon,
           maxLon: bounds.maxLon,
         });
-      } else {
-        wsClientRef.current.setBounds(
-          normalizeBounds(geofenceBoundsRef.current)
-        );
+      } else if (canSendBounds) {
+        wsClient.setBounds(normalizeBounds(geofenceBoundsRef.current));
       }
     },
-    [isGeofenceLocked]
+    [isGeofenceLocked, USE_WEBSOCKET]
   );
 
   // Handle warning selection: highlight aircraft and center map
@@ -1061,12 +1128,14 @@ function App() {
                       mapCenterRef.current,
                       mapRadiusRef.current
                     );
-                    wsClientRef.current?.setBounds({
-                      minLat: b.minLat,
-                      maxLat: b.maxLat,
-                      minLon: b.minLon,
-                      maxLon: b.maxLon,
-                    });
+                    if (USE_WEBSOCKET) {
+                      wsClientRef.current?.setBounds({
+                        minLat: b.minLat,
+                        maxLat: b.maxLat,
+                        minLon: b.minLon,
+                        maxLon: b.maxLon,
+                      });
+                    }
                   }
                 }}
                 style={{

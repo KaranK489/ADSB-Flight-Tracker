@@ -6,6 +6,7 @@ This module provides:
 - `table_exists()` to check if a table exists
 - `create_schema()` to ensure the database schema exists
 """
+from __future__ import annotations
 
 import logging
 import traceback
