@@ -66,6 +66,68 @@ function predictPosition(aircraft: Aircraft, timeSeconds: number): Position {
   };
 }
 
+
+function areOnParallelPaths(
+  aircraft1: Aircraft,
+  aircraft2: Aircraft,
+  currentDist: number,
+  cpaDist: number
+): boolean {
+
+  const headingDiff = Math.abs(aircraft1.heading - aircraft2.heading);
+  const normalizedHeadingDiff = Math.min(headingDiff, 360 - headingDiff);
+  
+
+  if (normalizedHeadingDiff < 15) {
+
+    const separationChange = cpaDist - currentDist;
+    if (separationChange >= -500) { // Separation is maintained or increasing
+      return true;
+    }
+  }
+  
+  return false;
+}
+
+
+function areDiverging(
+  aircraft1: Aircraft,
+  aircraft2: Aircraft,
+  currentDist: number,
+  cpaDist: number
+): boolean {
+  if (cpaDist > currentDist + 1000) { 
+    return true;
+  }
+  
+  const heading1Rad = aircraft1.heading * Math.PI / 180;
+  const heading2Rad = aircraft2.heading * Math.PI / 180;
+  
+  const v1x = aircraft1.velocity * Math.sin(heading1Rad);
+  const v1y = aircraft1.velocity * Math.cos(heading1Rad);
+  const v2x = aircraft2.velocity * Math.sin(heading2Rad);
+  const v2y = aircraft2.velocity * Math.cos(heading2Rad);
+  
+  const rvx = v2x - v1x;
+  const rvy = v2y - v1y;
+  
+  const lat1 = aircraft1.position.latitude * Math.PI / 180;
+  const lon1 = aircraft1.position.longitude * Math.PI / 180;
+  const lat2 = aircraft2.position.latitude * Math.PI / 180;
+  const lon2 = aircraft2.position.longitude * Math.PI / 180;
+  
+  const dx = (lon2 - lon1) * Math.cos((lat1 + lat2) / 2) * EARTH_RADIUS;
+  const dy = (lat2 - lat1) * EARTH_RADIUS;
+  
+  const dotProduct = dx * rvx + dy * rvy;
+  
+  if (dotProduct > 0) {
+    return true;
+  }
+  
+  return false;
+}
+
 export function calculateCPA(
   aircraft1: Aircraft,
   aircraft2: Aircraft,
@@ -124,7 +186,7 @@ export function calculateCPA(
 }
 
 
-//ml-based risk adjustment
+//ml-based risk adjustment (more conservative)
 function calculateMLRiskAdjustment(
   aircraft1: Aircraft,
   aircraft2: Aircraft,
@@ -137,7 +199,7 @@ function calculateMLRiskAdjustment(
   const speedDiff = Math.abs(aircraft1.velocity - aircraft2.velocity);
   const avgSpeed = (aircraft1.velocity + aircraft2.velocity) / 2;
   if (avgSpeed > 200 && speedDiff > 100) {
-    adjustment += 5;
+    adjustment += 3;
   }
   
   const isLargeJet1 = aircraft1.type === AircraftType.LARGE_JET || aircraft1.type === AircraftType.SMALL_JET;
@@ -145,20 +207,20 @@ function calculateMLRiskAdjustment(
   const bothHighAltitude = aircraft1.position.altitude > 8000 && aircraft2.position.altitude > 8000;
   
   if (isLargeJet1 && isLargeJet2 && bothHighAltitude) {
-    adjustment -= 3;
+    adjustment -= 5;
   } else if ((aircraft1.type === AircraftType.LIGHT_AIRCRAFT || aircraft2.type === AircraftType.LIGHT_AIRCRAFT) && 
              (aircraft1.position.altitude < 3000 || aircraft2.position.altitude < 3000)) {
-    adjustment += 4;
+    adjustment += 3;
   }
   
   const bothClimbing = aircraft1.verticalRate > 2 && aircraft2.verticalRate > 2;
   const bothDescending = aircraft1.verticalRate < -2 && aircraft2.verticalRate < -2;
   if ((bothClimbing || bothDescending) && verticalSep < 1000) {
-    adjustment += 6;
+    adjustment += 4;
   }
   
-  if (timeToCPA < 30 && horizontalSep < 5000) {
-    adjustment += 8;
+  if (timeToCPA < 30 && horizontalSep < 3000) {
+    adjustment += 10;
   }
   
   return adjustment;
@@ -177,23 +239,25 @@ function calculateRisk(
 
   const horizontalRisk = Math.max(0, 1 - horizontalSep / maxHorizontalMeters);
   const verticalRisk = Math.max(0, 1 - verticalSep / maxVerticalMeters);
-
-  const combinedRisk = Math.min(horizontalRisk, verticalRisk);
-
-  const distanceSensitivityFactor = Math.exp(-((1 - combinedRisk) * settings.distanceSensitivity) / 1000);
-
+  
+  const combinedRisk = Math.sqrt(horizontalRisk * verticalRisk);
+  
+  //this prevents 100% warnings for non-critical situations
+  let baseRisk = combinedRisk * 60;
+  
   const normalizedTime = Math.max(0, Math.min(1, timeToCPA / settings.predictionHorizon));
-  const timeRisk = 1 - normalizedTime; // Closer to 0 = higher risk
-  const timeSensitivityFactor = Math.exp(-(timeRisk * settings.timeSensitivity) / settings.predictionHorizon);
-
-  let finalRisk = combinedRisk * 100 * (1 + distanceSensitivityFactor) * (1 + timeSensitivityFactor * 0.5);
+  const timeFactor = 1 - normalizedTime * 0.5; // Less aggressive time scaling
+  
+  const distanceFactor = Math.exp(-horizontalSep / (maxHorizontalMeters * 0.5));
+  
+  let finalRisk = baseRisk * timeFactor * (1 + distanceFactor * 0.3);
   
   if (aircraft1 && aircraft2) {
     const mlAdjustment = calculateMLRiskAdjustment(aircraft1, aircraft2, horizontalSep, verticalSep, timeToCPA);
-    finalRisk += mlAdjustment;
+    finalRisk += mlAdjustment * 0.5;
   }
-
-  return Math.min(100, Math.max(0, finalRisk));
+  
+  return Math.min(85, Math.max(0, finalRisk));
 }
 
 
@@ -234,6 +298,24 @@ export function detectCollisions(
 
       const horizontalNM = cpa.horizontalDistance / NM_TO_METERS;
       const verticalFt = cpa.verticalDistance / FT_TO_METERS;
+      const currentHorizontalMeters = currentHorizontalDist;
+
+      if (areOnParallelPaths(a1, a2, currentHorizontalMeters, cpa.horizontalDistance)) {
+        continue; 
+      }
+      
+      if (areDiverging(a1, a2, currentHorizontalMeters, cpa.horizontalDistance)) {
+        continue;
+      }
+      
+      //Additional filter: if one aircraft is landing (low altitude, descending) 
+      const a1Landing = a1.position.altitude < 2000 && a1.verticalRate < -1;
+      const a2Landing = a2.position.altitude < 2000 && a2.verticalRate < -1;
+      const altitudeDiff = Math.abs(a1.position.altitude - a2.position.altitude);
+      
+      if ((a1Landing || a2Landing) && altitudeDiff > 3000) {
+        continue;
+      }
 
       if (
         horizontalNM <= settings.maxHorizontalSeparation &&
@@ -247,17 +329,19 @@ export function detectCollisions(
           a1,
           a2
         );
-
-        warnings.push({
-          aircraft1: a1,
-          aircraft2: a2,
-          riskPercentage: risk,
-          cpaTime: cpa.time,
-          cpaDistance: cpa.distance,
-          horizontalSeparation: horizontalNM,
-          verticalSeparation: verticalFt,
-          timeToConflict: cpa.time
-        });
+        
+        if (risk >= 5) {
+          warnings.push({
+            aircraft1: a1,
+            aircraft2: a2,
+            riskPercentage: risk,
+            cpaTime: cpa.time,
+            cpaDistance: cpa.distance,
+            horizontalSeparation: horizontalNM,
+            verticalSeparation: verticalFt,
+            timeToConflict: cpa.time
+          });
+        }
       }
     }
   }
@@ -267,10 +351,10 @@ export function detectCollisions(
 
 
 export function getRiskColor(riskPercentage: number): string {
-  if (riskPercentage >= 90) return '#ff0000'; //Critical-Red
-  if (riskPercentage >= 70) return '#ff6600'; //High-Orange
-  if (riskPercentage >= 50) return '#ffaa00'; // Medium-Yellow-Orange
-  if (riskPercentage >= 30) return '#ffff00'; //Low-Yellow
+  if (riskPercentage >= 80) return '#ff0000'; //Critical-Red
+  if (riskPercentage >= 50) return '#ff6600'; //High-Orange 
+  if (riskPercentage >= 30) return '#ffaa00'; // Medium-Yellow-Orange
+  if (riskPercentage >= 10) return '#ffff00'; //Low-Yellow
   return '#88ff00'; // Very Low-Yellow-Green
 }
 
