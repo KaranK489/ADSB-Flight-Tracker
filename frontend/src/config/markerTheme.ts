@@ -69,12 +69,12 @@ export interface MarkerTheme {
 export const lightTheme: MarkerTheme = {
   aircraft: {
     fill: {
-      [AircraftType.LARGE_JET]: [0, 100, 200], // Blue
-      [AircraftType.SMALL_JET]: [0, 150, 120], // Teal
-      [AircraftType.LIGHT_AIRCRAFT]: [50, 150, 50], // Green
-      [AircraftType.ROTARY_WING]: [200, 120, 0], // Orange
-      [AircraftType.MILITARY]: [200, 0, 0], // Red
-      [AircraftType.UNKNOWN]: [100, 100, 100], // Gray
+      [AircraftType.LARGE_JET]: [0, 200, 0], // Green
+      [AircraftType.SMALL_JET]: [0, 200, 0], // Green
+      [AircraftType.LIGHT_AIRCRAFT]: [0, 200, 0], // Green
+      [AircraftType.ROTARY_WING]: [0, 200, 0], // Green
+      [AircraftType.MILITARY]: [0, 200, 0], // Green
+      [AircraftType.UNKNOWN]: [0, 200, 0], // Green
     },
     stroke: {
       default: [0, 0, 0], // Black outline

@@ -1,7 +1,6 @@
 import { ScatterplotLayer, PathLayer, TextLayer } from "@deck.gl/layers";
 import { Aircraft, PredictedTrajectory } from "../types/aircraft";
 import {
-  applyVerticalTrendTint,
   getAircraftColor,
   getAircraftSize,
   getVerticalTrend,
@@ -49,11 +48,7 @@ export function createAircraftLayer(
       if (highlightedAircraft.has(d.icao24)) {
         return [...theme.aircraft.stroke.highlighted, 255];
       }
-      const baseColor =
-        d.icao24 === selectedAircraft
-          ? theme.aircraft.stroke.selected
-          : getAircraftColor(d.type);
-      const color = applyVerticalTrendTint(baseColor, getVerticalTrend(d));
+      const color = getAircraftColor(d.type);
       const opacity =
         d.icao24 === selectedAircraft
           ? Math.floor(theme.aircraft.opacity.selected * 255)
