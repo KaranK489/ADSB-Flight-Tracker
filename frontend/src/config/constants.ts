@@ -33,7 +33,47 @@ export const BACKEND_CONFIG = {
 // Mapbox Configuration
 export const MAPBOX_CONFIG = {
   DEFAULT_TOKEN: "pk.eyJ1IjoiZXhhbXBsZSIsImEiOiJjbGV4YW1wbGUifQ.example",
+  // Default map style (vector with terrain + POIs)
   MAP_STYLE: "mapbox://styles/mapbox/standard",
+  DEFAULT_STYLE_ID: "standard",
+  STYLES: [
+    {
+      id: "standard",
+      label: "Standard",
+      url: "mapbox://styles/mapbox/standard",
+      description: "Default 3D vector basemap with terrain",
+    },
+    {
+      id: "satellite",
+      label: "Satellite",
+      url: "mapbox://styles/mapbox/satellite-streets-v12",
+      description: "Imagery with street overlays",
+    },
+    {
+      id: "streets",
+      label: "Streets",
+      url: "mapbox://styles/mapbox/streets-v12",
+      description: "Clean street-focused vector style",
+    },
+    {
+      id: "outdoors",
+      label: "Outdoors",
+      url: "mapbox://styles/mapbox/outdoors-v12",
+      description: "Terrain-forward style with trails",
+    },
+    {
+      id: "light",
+      label: "Light",
+      url: "mapbox://styles/mapbox/light-v11",
+      description: "Bright minimal basemap",
+    },
+    {
+      id: "dark",
+      label: "Dark",
+      url: "mapbox://styles/mapbox/dark-v11",
+      description: "Low-glare night mode",
+    },
+  ] as const,
   TERRAIN_EXAGGERATION: 1.5,
   FOG_RANGE: [0.8, 8] as [number, number],
   FOG_COLOR: "#ccc",

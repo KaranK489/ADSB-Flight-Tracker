@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Map as MapIcon, Loader2, Settings, Radio, X, Clock } from "lucide-react";
 import "./App.css";
 import MapView from "./components/MapView";
@@ -127,6 +127,17 @@ function App() {
     longitude: number;
     zoom?: number;
   } | null>(null);
+  const mapStyleOptions = MAPBOX_CONFIG.STYLES;
+  type MapStyleId = (typeof mapStyleOptions)[number]["id"];
+  const [mapStyleId, setMapStyleId] = useState<MapStyleId>(
+    MAPBOX_CONFIG.DEFAULT_STYLE_ID
+  );
+  const activeMapStyle = useMemo(
+    () =>
+      mapStyleOptions.find((style) => style.id === mapStyleId) ||
+      mapStyleOptions[0],
+    [mapStyleId, mapStyleOptions]
+  );
 
   // ===== Geofence controls =====
   const [geofenceMode, setGeofenceMode] = useState<GeofenceMode>("CIRCLE");
@@ -989,8 +1000,6 @@ function App() {
               </span>
             </span>
 
-
-
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <input
@@ -1071,6 +1080,7 @@ function App() {
           showTrajectories={showTrajectories}
           showFlightPaths={showFlightPaths}
           mapboxToken={MAPBOX_TOKEN}
+          mapStyle={activeMapStyle.url}
           onAircraftSelect={handleAircraftSelect}
           selectedAircraftId={selectedAircraft?.icao24 || null}
           highlightedAircraft={highlightedAircraft}
@@ -1078,6 +1088,24 @@ function App() {
           onViewStateChange={handleMapViewStateChange}
           onMapClick={handleMapClick}
         />
+
+        <div className="map-style-dock" aria-label="Map style switcher">
+          <div className="map-style-card">
+            <div className="switcher-label">Map Style</div>
+            <div className="style-pill-row">
+              {mapStyleOptions.map((style) => (
+                <button
+                  key={style.id}
+                  className={`style-pill ${style.id === mapStyleId ? "active" : ""}`}
+                  onClick={() => setMapStyleId(style.id)}
+                  title={style.description}
+                >
+                  {style.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
 
         <CollisionWarningsPanel
           warnings={collisionWarnings}
