@@ -93,15 +93,13 @@ body {
 }
 
 .map-style-dock {
-  position: absolute;
-  left: calc(16px + 520px + 12px);
-  bottom: 16px;
-  z-index: 1001;
+  position: relative;
+  margin-top: 10px;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
+  align-items: flex-start;
   gap: 10px;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .map-style-card {
@@ -156,10 +154,9 @@ body {
 
 @media (max-width: 768px) {
   .map-style-dock {
-    left: 16px;
-    bottom: 16px;
-    transform: none;
+    margin-top: 8px;
   }
+}
 }
 
 

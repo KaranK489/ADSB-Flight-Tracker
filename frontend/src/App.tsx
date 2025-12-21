@@ -904,6 +904,24 @@ function App() {
             <p className="subtitle">
               ADS-B Live Visualization with Flight Path Prediction
             </p>
+
+            <div className="map-style-dock" aria-label="Map style switcher">
+              <div className="map-style-card">
+                <div className="switcher-label">Map Style</div>
+                <div className="style-pill-row">
+                  {mapStyleOptions.map((style) => (
+                    <button
+                      key={style.id}
+                      className={`style-pill ${style.id === mapStyleId ? "active" : ""}`}
+                      onClick={() => setMapStyleId(style.id)}
+                      title={style.description}
+                    >
+                      {style.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="app-header-info" style={{ display: "flex", gap: 16 }}>
@@ -1029,24 +1047,6 @@ function App() {
           onViewStateChange={handleMapViewStateChange}
           onMapClick={handleMapClick}
         />
-
-        <div className="map-style-dock" aria-label="Map style switcher">
-          <div className="map-style-card">
-            <div className="switcher-label">Map Style</div>
-            <div className="style-pill-row">
-              {mapStyleOptions.map((style) => (
-                <button
-                  key={style.id}
-                  className={`style-pill ${style.id === mapStyleId ? "active" : ""}`}
-                  onClick={() => setMapStyleId(style.id)}
-                  title={style.description}
-                >
-                  {style.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
 
 
         <CollisionWarningsPanel
