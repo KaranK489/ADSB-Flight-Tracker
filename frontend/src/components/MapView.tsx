@@ -27,6 +27,7 @@ interface MapViewProps {
   showTrajectories: boolean;
   showFlightPaths: boolean;
   mapboxToken: string;
+  mapStyle: string;
   onAircraftSelect?: (aircraft: Aircraft | null) => void;
   highlightedAircraft?: Set<string>;
   selectedAircraftId?: string | null;
@@ -54,6 +55,7 @@ export const MapView: React.FC<MapViewProps> = ({
   showTrajectories,
   showFlightPaths,
   mapboxToken,
+  mapStyle,
   onAircraftSelect,
   highlightedAircraft = new Set(),
   selectedAircraftId: externalSelectedAircraftId,
@@ -283,7 +285,8 @@ export const MapView: React.FC<MapViewProps> = ({
     >
       <Map
         mapboxAccessToken={mapboxToken}
-        mapStyle="mapbox://styles/mapbox/standard"
+        // mapStyle="mapbox://styles/mapbox/standard"
+        mapStyle={mapStyle}
         style={{ width: "100%", height: "100%", opacity: 0.25 }}
         terrain={{ source: "mapbox-dem", exaggeration: 1.5 }}
         projection={{ name: "globe" }}
