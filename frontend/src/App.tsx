@@ -40,7 +40,12 @@ const MAPBOX_TOKEN =
 const BACKEND_URL =
   import.meta.env.VITE_BACKEND_URL || BACKEND_CONFIG.DEFAULT_URL;
 const USE_WEBSOCKET = false;
-const LIVE_POLL_SECONDS = 15;
+const LIVE_POLL_SECONDS = (() => {
+  const raw = import.meta.env.VITE_LIVE_SECONDS;
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  if (!Number.isFinite(parsed)) return 120;
+  return Math.max(15, Math.min(600, parsed));
+})();
 
 type GeofenceEventType = "ENTER" | "EXIT";
 
@@ -122,6 +127,7 @@ function App() {
   const [highlightedAircraft, setHighlightedAircraft] = useState<Set<string>>(
     new Set()
   );
+  const [rawAircraftCount, setRawAircraftCount] = useState(0);
   const [mapCenterTarget, setMapCenterTarget] = useState<{
     latitude: number;
     longitude: number;
@@ -639,6 +645,8 @@ function App() {
           throw new Error("Live response was not an array");
         }
 
+        setRawAircraftCount(data.length);
+
         const liveAircraft: Aircraft[] = [];
         for (const backendAc of data) {
           const transformed = transformBackendAircraft(backendAc);
@@ -977,6 +985,11 @@ function App() {
                 DISPLAY_CONFIG.RADIUS_DECIMAL_PLACES
               )}{" "}
               {DISPLAY_CONFIG.RADIUS_UNIT}
+            </span>
+
+            <span className="map-info" style={{ opacity: 0.85 }}>
+              API: <strong>{rawAircraftCount}</strong> / Visible:{" "}
+              <strong>{filteredAircraft.length}</strong>
             </span>
 
 
