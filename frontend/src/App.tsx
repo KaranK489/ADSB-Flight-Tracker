@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Map as MapIcon, Loader2, Settings, Radio, X } from "lucide-react";
+import { Map as MapIcon, Loader2, Settings, Radio, X, Clock} from "lucide-react";
 import "./App.css";
 import MapView from "./components/MapView";
 import CollisionWarningsPanel from "./components/CollisionWarningsPanel";
@@ -151,6 +151,7 @@ function App() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
 
   // Refs to keep latest values accessible inside WebSocket callbacks
   const mapCenterRef = useRef(mapCenter);
@@ -510,6 +511,7 @@ function App() {
 
     const unsubscribe = client.onSnapshot((liveAircraft) => {
       setAircraft(liveAircraft);
+      setLastUpdate(new Date());
 
       // Update flight paths (adaptive + decimation)
       updateFlightPaths(liveAircraft);
@@ -900,6 +902,31 @@ function App() {
               )}{" "}
               {DISPLAY_CONFIG.RADIUS_UNIT}
             </span>
+
+
+            {/* New info panel */}
+            <span className="map-info" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              <span>Aircraft: <strong>{filteredAircraft.length}</strong></span>
+              <span style={{ 
+                color: collisionWarnings.length > 0 ? "#FF6B6B" : "inherit",
+                fontWeight: collisionWarnings.length > 0 ? 700 : 400
+              }}>
+                Warnings: <strong>{collisionWarnings.length}</strong>
+              </span>
+              <span style={{ 
+                color: geofenceAlerts.length > 0 ? "#FFD93D" : "inherit"
+              }}>
+                Alerts: <strong>{geofenceAlerts.length}</strong>
+              </span>
+              <span style={{ display: "flex", gap: 4, alignItems: "center", opacity: 0.85 }}>
+                <Clock size={14} />
+                {lastUpdate.toLocaleTimeString()}
+              </span>
+
+            </span>
+
+
+
 
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
